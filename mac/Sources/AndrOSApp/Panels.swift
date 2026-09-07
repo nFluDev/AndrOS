@@ -480,6 +480,12 @@ final class ContactsPanel: NSViewController, AndrOSPanel, NSTableViewDataSource,
         guard !actionContacts.isEmpty else { return }
         if actionContacts.count == 1 {
             add(L("Ara", "Call"), #selector(callContact))
+            // Goruntulu arama yalniz AndrOS agindan mumkun; bagli
+            // olmayanda secenegi gostermek bosuna umut olurdu.
+            if let c = actionContacts.first,
+               SignalHub.shared.peerID(forNumber: c.number) != nil {
+                add(L("Görüntülü ara", "Video call"), #selector(videoCallContact))
+            }
             add(L("Mesaj yaz", "Message"), #selector(messageContact))
             menu.addItem(.separator())
         }
@@ -488,8 +494,13 @@ final class ContactsPanel: NSViewController, AndrOSPanel, NSTableViewDataSource,
     }
 
     @objc private func callContact() {
-        guard let c = actionContacts.first, let d = data else { return }
-        DispatchQueue.global().async { _ = d.dial(c.number) }
+        guard let c = actionContacts.first else { return }
+        placeCall(c.number)
+    }
+
+    @objc private func videoCallContact() {
+        guard let c = actionContacts.first else { return }
+        placeCall(c.number, video: true)
     }
 
     @objc private func messageContact() {
@@ -627,10 +638,23 @@ final class ContactsPanel: NSViewController, AndrOSPanel, NSTableViewDataSource,
     /// ucretsiz, uctan uca sifreli ve Mac'ten konusulabiliyor. Degilse
     /// telefonun hattina dusuyoruz — orada konusma telefondan yapiliyor,
     /// cunku Android gorusme sesini uygulamalara vermiyor.
-    private func placeCall(_ number: String) {
+    private func placeCall(_ number: String, video: Bool = false) {
         if let peer = SignalHub.shared.peerID(forNumber: number) {
             NetworkMessages.shared.remember(peer: peer, number: number)
-            CallEngine.shared.call(peer: peer, video: false)
+            CallEngine.shared.call(peer: peer, video: video)
+            return
+        }
+        // Goruntulu arama YALNIZ AndrOS agindan mumkun; telefonun
+        // hatti gorusme sesini bile uygulamalara vermiyor.
+        if video {
+            let a = NSAlert()
+            a.messageText = L("Görüntülü arama yapılamıyor",
+                              "Cannot start a video call")
+            a.informativeText = L("Karşı taraf AndrOS ağında bağlı değil. "
+                                + "Görüntülü arama yalnızca AndrOS üzerinden olur.",
+                                  "The other side is not connected to the AndrOS "
+                                + "network. Video calls only work over AndrOS.")
+            a.runModal()
             return
         }
         callNumber(number)

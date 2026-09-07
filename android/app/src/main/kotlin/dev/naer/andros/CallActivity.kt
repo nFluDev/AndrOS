@@ -34,6 +34,7 @@ class CallActivity : Activity() {
     private lateinit var accept: Button
     private lateinit var decline: Button
     private lateinit var quick: Button
+    private lateinit var video: android.view.SurfaceView
     private lateinit var controls: LinearLayout
     private lateinit var micButton: Button
     private lateinit var speakerButton: Button
@@ -60,6 +61,19 @@ class CallActivity : Activity() {
         decline = findViewById(R.id.callDecline)
         quick = findViewById(R.id.callQuick)
         controls = findViewById(R.id.callControls)
+        video = findViewById(R.id.callVideo)
+        // Yuzey HAZIR OLDUGUNDA cozucuye veriliyor: hazir olmadan
+        // vermek `MediaCodec`'i gecersiz yuzeyle yapilandirmak olur.
+        video.holder.addCallback(object : android.view.SurfaceHolder.Callback {
+            override fun surfaceCreated(h: android.view.SurfaceHolder) {
+                engine.setVideoSurface(h.surface)
+            }
+            override fun surfaceChanged(h: android.view.SurfaceHolder,
+                                        f: Int, w: Int, ht: Int) {}
+            override fun surfaceDestroyed(h: android.view.SurfaceHolder) {
+                engine.setVideoSurface(null)
+            }
+        })
         micButton = findViewById(R.id.callMic)
         speakerButton = findViewById(R.id.callSpeaker)
         micButton.setOnClickListener {
@@ -113,6 +127,7 @@ class CallActivity : Activity() {
             }
             is CallEngine.State.Active -> {
                 show(who(s.peer), "Görüşme sürüyor")
+                if (s.video) video.visibility = View.VISIBLE
                 // GUVENLIK NUMARASI. Sunucu numara-kimlik eslemesinde
                 // yalan soylerse araya girebilir; buna karsi tek gercek
                 // savunma iki tarafin AYNI sayiyi gormesi.

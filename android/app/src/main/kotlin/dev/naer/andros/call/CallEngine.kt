@@ -51,6 +51,7 @@ class CallEngine private constructor(private val ctx: Context) {
     /// ses de ayni soketten geliyor.
     @Volatile private var punchingSend = false
     private var audio: CallAudio? = null
+    private var video: CallVideo? = null
     @Volatile private var announced = false
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private var ringTimeout: Runnable? = null
@@ -193,6 +194,10 @@ class CallEngine private constructor(private val ctx: Context) {
                     audio?.ingest(p.data, p.length)
                     continue
                 }
+                if (p.length > 9 && p.data[0] == CallVideo.PACKET_TYPE) {
+                    video?.ingest(p.data, p.length)
+                    continue
+                }
                 val text = String(p.data, 0, p.length)
                 val src = p.address.hostAddress to p.port
                 when {
@@ -249,6 +254,14 @@ class CallEngine private constructor(private val ctx: Context) {
             val a = CallAudio(sock)
             audio = a
             a.start(r, k, hub.id < target)
+            // Goruntu yalniz GORUNTULU aramada: sesli aramada kamera
+            // acmak hem gereksiz hem kullanicinin beklemedigi sey.
+            if (wantsVideo) {
+                val v = CallVideo(ctx, sock)
+                video = v
+                v.setDisplaySurface(pendingSurface)
+                v.start(r, k, hub.id < target)
+            }
             setInCallMode(true)
         } else {
             Log.w(TAG, "ortak anahtar yok, ses acilamadi")
@@ -265,6 +278,15 @@ class CallEngine private constructor(private val ctx: Context) {
             am.mode = if (on) android.media.AudioManager.MODE_IN_COMMUNICATION
                       else android.media.AudioManager.MODE_NORMAL
         }
+    }
+
+    /// Gelen goruntunun cizilecegi yuzey. Ekran acilip kapandikca
+    /// degisiyor, o yuzden motorda tutuluyor.
+    private var pendingSurface: android.view.Surface? = null
+
+    fun setVideoSurface(surface: android.view.Surface?) {
+        pendingSurface = surface
+        video?.setDisplaySurface(surface)
     }
 
     /// Gorusme sirasindaki denetimler.
@@ -304,6 +326,7 @@ class CallEngine private constructor(private val ctx: Context) {
         connectedAt = 0L
         cancelTimeout()
         audio?.stop(); audio = null
+        video?.stop(); video = null
         setInCallMode(false)
         punching = false
         punchingSend = false

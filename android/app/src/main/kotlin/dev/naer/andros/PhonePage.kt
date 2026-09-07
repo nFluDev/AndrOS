@@ -443,8 +443,18 @@ class PhonePage(
         val peer = hub.peerFor(n)
         if (peer != null && hub.reachable.values.contains(peer)) {
             hub.store.remember(peer, n)
-            dev.naer.andros.call.CallEngine.get(activity).call(peer, video = false)
-            activity.startActivity(android.content.Intent(activity, CallActivity::class.java))
+            // Sesli mi goruntulu mu? AndrOS aginda ikisi de mumkun;
+            // telefonun hattinda yalniz sesli, o da telefondan.
+            AlertDialog.Builder(activity)
+                .setTitle("AndrOS araması")
+                .setItems(arrayOf("Sesli ara", "Görüntülü ara")) { _, which ->
+                    dev.naer.andros.call.CallEngine.get(activity)
+                        .call(peer, video = which == 1)
+                    activity.startActivity(
+                        android.content.Intent(activity, CallActivity::class.java))
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
             return
         }
         val direct = Permissions.has(activity, Manifest.permission.CALL_PHONE)

@@ -298,10 +298,13 @@ public final class CallEngine {
                     self.markConnected()
                     continue
                 }
-                // MEDYA. Bu dongu soketin TEK alicisi; sesin kendi
-                // dongusu olsaydi paketleri birbirinden calarlardi.
+                // MEDYA. Bu dongu soketin TEK alicisi; sesin ve
+                // goruntunun kendi donguleri olsaydi paketleri
+                // birbirinden calarlardi.
                 if buf[0] == 0x01 {
                     CallAudio.shared.ingest(Data(buf[0..<n]))
+                } else if buf[0] == CallVideo.packetType {
+                    CallVideo.shared.ingest(Data(buf[0..<n]))
                 }
             }
         }
@@ -317,8 +320,11 @@ public final class CallEngine {
         // Ses HEMEN baslasin: "görüşme sürüyor" yazip sessiz kalmak,
         // baglanti kurulmamis gibi hissettiriyor.
         if let r = remote, let key = SignalHub.shared.sharedKey(for: peer) {
-            CallAudio.shared.start(socket: socket, remote: r, key: key,
-                                   iAmLower: SignalHub.shared.id < peer)
+            let lower = SignalHub.shared.id < peer
+            CallAudio.shared.start(socket: socket, remote: r, key: key, iAmLower: lower)
+            // Goruntu yalniz GORUNTULU aramada; sesli aramada kamera
+            // acmak hem gereksiz hem de kullanicinin beklemedigi sey.
+            if wantsVideo { CallVideo.shared.start(key: key, iAmLower: lower) }
         } else {
             Log.write("görüşme: ortak anahtar yok, ses açılamadı")
         }
@@ -363,6 +369,7 @@ public final class CallEngine {
         }
         connectedAt = nil
         CallAudio.shared.stop()
+        CallVideo.shared.stop()
         announced = false
         cancelRingTimeout()
         punchTimer?.cancel(); punchTimer = nil

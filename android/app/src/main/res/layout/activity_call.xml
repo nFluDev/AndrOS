@@ -9,6 +9,14 @@
     android:orientation="vertical"
     android:padding="28dp">
 
+    <!-- Karşı tarafın görüntüsü. Kare gelene kadar gizli: boş siyah
+         bir kutu "bağlantı yok" izlenimi veriyor. -->
+    <SurfaceView
+        android:id="@+id/callVideo"
+        android:layout_width="match_parent"
+        android:layout_height="220dp"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/callAvatar"
         android:layout_width="110dp"

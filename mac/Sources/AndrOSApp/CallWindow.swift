@@ -10,6 +10,12 @@ final class CallWindowController: NSWindowController {
 
     static let shared = CallWindowController()
 
+    /// Karsi tarafin goruntusu. Kare gelene kadar gizli duruyor;
+    /// bos siyah bir kutu gostermek "baglanti yok" izlenimi veriyordu.
+    private let videoView = NSView()
+    private let videoLayer = CALayer()
+    private var onScreen: CVPixelBuffer?
+
     private let avatar = AvatarView()
     private let nameLabel = NSTextField(labelWithString: "")
     private let stateLabel = NSTextField(labelWithString: "")
@@ -52,8 +58,36 @@ final class CallWindowController: NSWindowController {
         quickBox.target = self
         quickBox.action = #selector(quickPicked)
 
-        let stack = NSStackView(views: [avatar, nameLabel, stateLabel, noteLabel,
-                                        buttons, quickBox])
+        videoView.wantsLayer = true
+        videoView.layer?.backgroundColor = NSColor.black.cgColor
+        videoView.layer?.cornerRadius = 10
+        videoLayer.contentsGravity = .resizeAspect
+        videoView.layer?.addSublayer(videoLayer)
+        videoView.isHidden = true
+        videoView.translatesAutoresizingMaskIntoConstraints = false
+        videoView.widthAnchor.constraint(equalToConstant: 272).isActive = true
+        videoView.heightAnchor.constraint(equalToConstant: 204).isActive = true
+
+        // Gelen kare: `IOSurface` dogrudan katmana. VideoToolbox zaten
+        // IOSurface destekli tampon uretiyor; CGImage'e cevirmek her
+        // karede bosuna kopyalama olurdu.
+        CallVideo.shared.onRemoteFrame = { [weak self] px in
+            guard let self, let surf = CVPixelBufferGetIOSurface(px) else { return }
+            DispatchQueue.main.async {
+                self.videoView.isHidden = false
+                self.videoLayer.frame = self.videoView.bounds
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                self.videoLayer.contents = surf.takeUnretainedValue()
+                CATransaction.commit()
+                // Ekrandaki karenin tamponu ELDE TUTULUYOR: cozucunun
+                // havuzu geri alirsa goruntu yirtiliyor.
+                self.onScreen = px
+            }
+        }
+
+        let stack = NSStackView(views: [videoView, avatar, nameLabel, stateLabel,
+                                        noteLabel, buttons, quickBox])
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = 12
@@ -143,6 +177,8 @@ final class CallWindowController: NSWindowController {
             quickBox.isHidden = true
 
         case .ended(let reason, let note):
+            videoView.isHidden = true
+            onScreen = nil
             stateLabel.stringValue = text(for: reason)
             // Karsi tarafin biraktigi not BURADA gorunuyor: kapanma
             // ekrani birkac saniye duruyor ve okunacak yer orasi.
@@ -168,6 +204,8 @@ final class CallWindowController: NSWindowController {
     }
 
     private func show(_ who: String, _ state: String) {
+        // Goruntu gelene kadar avatar gorunsun.
+        avatar.isHidden = !videoView.isHidden
         noteLabel.textColor = .systemOrange
         noteLabel.font = .systemFont(ofSize: 12)
         avatar.initial = String(who.prefix(1)).uppercased()
