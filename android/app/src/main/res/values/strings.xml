@@ -52,4 +52,6 @@
     <string name="mic_off">Mikrofon kapalı</string>
     <string name="sound_on">Ses</string>
     <string name="sound_off">Ses kapalı</string>
+    <string name="camera_on">Kamera</string>
+    <string name="camera_off">Kamera kapalı</string>
 </resources>

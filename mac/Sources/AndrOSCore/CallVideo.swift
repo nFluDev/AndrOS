@@ -26,27 +26,107 @@ public final class CallVideo {
     public var onRemoteFrame: ((CVPixelBuffer) -> Void)?
 
     private let decoder = VideoDecoder()
+    private let encoder = VideoEncoder()
+    private let camera = CallCamera()
     private var ready = false
     private var pts: UInt64 = 0
     private var key: SymmetricKey?
     private var direction: UInt8 = 3
     private var running = false
 
+    /// Gonderme icin: soket ve karsi tarafin adresi. Delik acmayla
+    /// kurulan sokete BASKASINI kullanmak yolu kapatir, o yuzden
+    /// disaridan aliniyor.
+    private var socket: Int32 = -1
+    private var remote: (host: String, port: UInt16)?
+    private var sendFrameSeq: UInt64 = 0
+    /// Kendi kameramiz KAPALI mi? Gorusmede kapatilabiliyor.
+    public private(set) var cameraOff = false
+
     private init() {}
 
-    public func start(key k: SymmetricKey, iAmLower: Bool) {
+    public func start(key k: SymmetricKey, iAmLower: Bool,
+                      socket fd: Int32 = -1,
+                      remote r: (host: String, port: UInt16)? = nil) {
         stop()
         key = k
         direction = iAmLower ? 3 : 4
+        socket = fd
+        remote = r
+        sendFrameSeq = 0
         running = true
         decoder.onFrame = { [weak self] px, _ in self?.onRemoteFrame?(px) }
+
+        // GONDERME: kamera -> kodlayici -> parcalama -> soket. Soket
+        // verilmediyse (yalniz alma) kamera hic acilmiyor.
+        if fd >= 0, r != nil {
+            encoder.onEncoded = { [weak self] unit in self?.sendUnit(unit) }
+            encoder.start()
+            camera.onFrame = { [weak self] px in
+                guard let self, !self.cameraOff else { return }
+                self.encoder.encode(px)
+            }
+            camera.start()
+        }
     }
 
     public func stop() {
         running = false
+        camera.stop()
+        encoder.stop()
         key = nil
         ready = false
+        socket = -1
+        remote = nil
         lock.lock(); assembly.removeAll(); lock.unlock()
+    }
+
+    /// Gorusme sirasinda kendi kamerani ac/kapa.
+    public func setCameraOff(_ off: Bool) {
+        cameraOff = off
+        if off { camera.stop() } else if running, socket >= 0 { camera.start() }
+    }
+
+    // MARK: - Gonderme (kendi goruntumuz)
+
+    private func sendUnit(_ unit: [UInt8]) {
+        guard running, let key, let r = remote, socket >= 0 else { return }
+        sendFrameSeq &+= 1
+        let count = (unit.count + Self.maxPayload - 1) / Self.maxPayload
+        guard count > 0, count <= 0xFFFF else { return }
+        for index in 0..<count {
+            let from = index * Self.maxPayload
+            let len = min(Self.maxPayload, unit.count - from)
+            let part = Data(unit[from..<(from + len)])
+            // Her parca ayri sifreleniyor; nonce = kare*1024 + parca.
+            let seq = sendFrameSeq &* 1024 &+ UInt64(index)
+            guard let sealed = MediaCrypto.seal(part, key: key,
+                                                direction: direction, seq: seq) else { continue }
+            var packet = Data([Self.packetType])
+            packet.append(UInt8(truncatingIfNeeded: sendFrameSeq >> 24))
+            packet.append(UInt8(truncatingIfNeeded: sendFrameSeq >> 16))
+            packet.append(UInt8(truncatingIfNeeded: sendFrameSeq >> 8))
+            packet.append(UInt8(truncatingIfNeeded: sendFrameSeq))
+            packet.append(UInt8(truncatingIfNeeded: index >> 8))
+            packet.append(UInt8(truncatingIfNeeded: index))
+            packet.append(UInt8(truncatingIfNeeded: count >> 8))
+            packet.append(UInt8(truncatingIfNeeded: count))
+            packet.append(sealed)
+
+            var sin = sockaddr_in()
+            sin.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            sin.sin_family = sa_family_t(AF_INET)
+            sin.sin_port = r.port.bigEndian
+            inet_pton(AF_INET, r.host, &sin.sin_addr)
+            packet.withUnsafeBytes { raw in
+                _ = withUnsafePointer(to: &sin) { p in
+                    p.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                        sendto(socket, raw.baseAddress, raw.count, 0, sa,
+                               socklen_t(MemoryLayout<sockaddr_in>.size))
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Birlestirme

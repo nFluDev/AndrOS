@@ -292,8 +292,10 @@ class CallEngine private constructor(private val ctx: Context) {
     /// Gorusme sirasindaki denetimler.
     fun setMicMuted(muted: Boolean) { audio?.micMuted = muted }
     fun setSpeakerMuted(muted: Boolean) { audio?.speakerMuted = muted }
+    fun setCameraOff(off: Boolean) { video?.setCameraOff(off) }
     val micMuted: Boolean get() = audio?.micMuted ?: false
     val speakerMuted: Boolean get() = audio?.speakerMuted ?: false
+    val cameraOff: Boolean get() = video?.cameraOff ?: false
 
     // MARK: - Bitis
 

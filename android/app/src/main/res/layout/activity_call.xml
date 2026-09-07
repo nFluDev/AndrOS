@@ -104,6 +104,16 @@
             android:layout_marginStart="12dp"
             android:layout_weight="1"
             android:text="@string/sound_on" />
+
+        <Button
+            android:id="@+id/callCamera"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:text="@string/camera_on"
+            android:visibility="gone" />
     </LinearLayout>
 
     <Button

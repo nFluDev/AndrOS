@@ -38,6 +38,7 @@ class CallActivity : Activity() {
     private lateinit var controls: LinearLayout
     private lateinit var micButton: Button
     private lateinit var speakerButton: Button
+    private lateinit var cameraButton: Button
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -81,6 +82,10 @@ class CallActivity : Activity() {
         }
         speakerButton.setOnClickListener {
             engine.setSpeakerMuted(!engine.speakerMuted); refreshControls()
+        }
+        cameraButton = findViewById(R.id.callCamera)
+        cameraButton.setOnClickListener {
+            engine.setCameraOff(!engine.cameraOff); refreshControls()
         }
 
         accept.setOnClickListener { engine.accept() }
@@ -127,7 +132,8 @@ class CallActivity : Activity() {
             }
             is CallEngine.State.Active -> {
                 show(who(s.peer), "Görüşme sürüyor")
-                if (s.video) video.visibility = View.VISIBLE
+                if (s.video) { video.visibility = View.VISIBLE
+                               cameraButton.visibility = View.VISIBLE }
                 // GUVENLIK NUMARASI. Sunucu numara-kimlik eslemesinde
                 // yalan soylerse araya girebilir; buna karsi tek gercek
                 // savunma iki tarafin AYNI sayiyi gormesi.
@@ -175,6 +181,8 @@ class CallActivity : Activity() {
         micButton.setText(if (engine.micMuted) R.string.mic_off else R.string.mic_on)
         speakerButton.setText(if (engine.speakerMuted) R.string.sound_off
                               else R.string.sound_on)
+        cameraButton.setText(if (engine.cameraOff) R.string.camera_off
+                             else R.string.camera_on)
     }
 
     /// Ag KIMLIK konusuyor; kullaniciya 16 haneli dizi gostermek kimin

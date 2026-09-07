@@ -149,7 +149,7 @@ final class CallWindowController: NSWindowController {
                          #selector(hangUp), NSColor.systemRed)])
             quickBox.isHidden = true
 
-        case .active(let p, _):
+        case .active(let p, let video):
             show(name(p), L("Görüşme sürüyor", "In call"))
             // GUVENLIK NUMARASI. Sunucu numara-kimlik eslemesinde
             // yalan soylerse araya girebilir; buna karsi tek gercek
@@ -171,6 +171,12 @@ final class CallWindowController: NSWindowController {
                  CallAudio.shared.speakerMuted ? L("Ses kapalı", "Muted")
                                                : L("Ses", "Sound"),
                  #selector(toggleSpeaker), NSColor.secondaryLabelColor),
+            ] + (video ? [
+                (CallVideo.shared.cameraOff ? "video.slash.fill" : "video.fill",
+                 CallVideo.shared.cameraOff ? L("Kamera kapalı", "Camera off")
+                                            : L("Kamera", "Camera"),
+                 #selector(toggleCamera), NSColor.secondaryLabelColor),
+            ] : []) + [
                 ("phone.down.fill", L("Kapat", "Hang up"),
                  #selector(hangUp), NSColor.systemRed),
             ])
@@ -242,6 +248,10 @@ final class CallWindowController: NSWindowController {
     }
     @objc private func toggleSpeaker() {
         CallAudio.shared.speakerMuted.toggle()
+        apply(CallEngine.shared.state, name: resolveName)
+    }
+    @objc private func toggleCamera() {
+        CallVideo.shared.setCameraOff(!CallVideo.shared.cameraOff)
         apply(CallEngine.shared.state, name: resolveName)
     }
     @objc private func hangUp() { CallEngine.shared.hangUp() }

@@ -324,7 +324,12 @@ public final class CallEngine {
             CallAudio.shared.start(socket: socket, remote: r, key: key, iAmLower: lower)
             // Goruntu yalniz GORUNTULU aramada; sesli aramada kamera
             // acmak hem gereksiz hem de kullanicinin beklemedigi sey.
-            if wantsVideo { CallVideo.shared.start(key: key, iAmLower: lower) }
+            if wantsVideo {
+                // Goruntu de AYNI soketten gidiyor; kendi kameramizi
+                // gonderebilmek icin soketi ve karsi adresi veriyoruz.
+                CallVideo.shared.start(key: key, iAmLower: lower,
+                                       socket: socket, remote: r)
+            }
         } else {
             Log.write("görüşme: ortak anahtar yok, ses açılamadı")
         }

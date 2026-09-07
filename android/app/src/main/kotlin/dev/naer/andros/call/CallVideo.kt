@@ -80,6 +80,17 @@ class CallVideo(private val ctx: Context, private val socket: DatagramSocket) {
         startEncoder()
     }
 
+    /// Gorusme sirasinda kendi kamerani ac/kapa. Kapatildiginda
+    /// kamera birakiliyor (isik soner); acildiginda yeniden aciliyor.
+    @Volatile var cameraOff = false
+        private set
+
+    fun setCameraOff(off: Boolean) {
+        cameraOff = off
+        if (off) runCatching { camera?.close() }.also { camera = null }
+        else if (running && inputSurface != null) openCamera()
+    }
+
     fun stop() {
         running = false
         runCatching { camera?.close() }; camera = null
