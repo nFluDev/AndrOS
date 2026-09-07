@@ -277,10 +277,11 @@ public final class CallEngine {
 
                 if s.hasPrefix("ANDROS-PUNCH-ACK") {
                     // Karsi taraf BIZI aldi: artik gondermeyi kesebiliriz.
+                    // DONGUYU BIRAKMIYORUZ — medya da buradan geciyor.
                     self.remote = src
                     self.punchTimer?.cancel(); self.punchTimer = nil
                     self.markConnected()
-                    return
+                    continue
                 }
                 if s.hasPrefix("ANDROS-PUNCH") {
                     // Biz aldik ama o bizi almamis olabilir: ONAY yolla
@@ -289,6 +290,11 @@ public final class CallEngine {
                     self.sendPunch(to: src, ack: true)
                     self.markConnected()
                     continue
+                }
+                // MEDYA. Bu dongu soketin TEK alicisi; sesin kendi
+                // dongusu olsaydi paketleri birbirinden calarlardi.
+                if buf[0] == 0x01 {
+                    CallAudio.shared.ingest(Data(buf[0..<n]))
                 }
             }
         }
@@ -300,6 +306,14 @@ public final class CallEngine {
         guard !announced else { return }
         announced = true
         Log.write("doğrudan bağlantı kuruldu")
+        // Ses HEMEN baslasin: "görüşme sürüyor" yazip sessiz kalmak,
+        // baglanti kurulmamis gibi hissettiriyor.
+        if let r = remote, let key = SignalHub.shared.sharedKey(for: peer) {
+            CallAudio.shared.start(socket: socket, remote: r, key: key,
+                                   iAmLower: SignalHub.shared.id < peer)
+        } else {
+            Log.write("görüşme: ortak anahtar yok, ses açılamadı")
+        }
         DispatchQueue.main.async {
             if case .connecting(let p) = self.state {
                 self.state = .active(peer: p, video: self.wantsVideo)
@@ -330,6 +344,7 @@ public final class CallEngine {
     private func cancelRingTimeout() { ringTimeout?.cancel(); ringTimeout = nil }
 
     private func finish(_ reason: EndReason, note: String?) {
+        CallAudio.shared.stop()
         announced = false
         cancelRingTimeout()
         punchTimer?.cancel(); punchTimer = nil

@@ -115,6 +115,10 @@ class Hub private constructor(private val ctx: Context) {
         c.send(to, Envelope.seal(key, payload))
     }
 
+    /// Bu kisiyle olan ortak anahtar — medya sifrelemesi de bunu
+    /// kullaniyor, ayri bir anahtar dagitimi gereksiz olurdu.
+    fun sharedKey(peer: String): ByteArray? = keyFor(peer)
+
     private fun keyFor(peer: String): ByteArray? {
         sharedKeys[peer]?.let { return it }
         val x = peers[peer] ?: return null

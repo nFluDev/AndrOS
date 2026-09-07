@@ -39,8 +39,14 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleIdentifier</key>        <string>dev.naer.andros</string>
     <key>CFBundleExecutable</key>        <string>AndrOS</string>
     <key>CFBundlePackageType</key>       <string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0-beta.14</string>
+    <key>CFBundleShortVersionString</key><string>0.1.0-beta.15</string>
     <key>CFBundleVersion</key>           <string>1</string>
+    <!-- Gorusmede mikrofon: izin metni OLMADAN macOS uygulamayi
+         sessizce olduruyor, hata da vermiyor. -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>AndrOS görüşmelerinde konuşabilmen için mikrofonu kullanır.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>AndrOS görüntülü görüşmelerde kamerayı kullanır.</string>
     <key>LSMinimumSystemVersion</key>    <string>13.0</string>
     <key>NSHighResolutionCapable</key>   <true/>
     <key>CFBundleIconFile</key>          <string>AndrOS</string>

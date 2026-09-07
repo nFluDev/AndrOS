@@ -42,6 +42,11 @@ class CallEngine private constructor(private val ctx: Context) {
     private var socket: DatagramSocket? = null
     private var remote: Pair<String, Int>? = null
     @Volatile private var punching = false
+    /// Delik paketi GONDERME dongusu. Alici dongu ayri: baglanti
+    /// kurulunca gondermeyi kesiyoruz ama dinlemeyi kesmiyoruz, cunku
+    /// ses de ayni soketten geliyor.
+    @Volatile private var punchingSend = false
+    private var audio: CallAudio? = null
     @Volatile private var announced = false
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private var ringTimeout: Runnable? = null
@@ -174,11 +179,18 @@ class CallEngine private constructor(private val ctx: Context) {
                 val p = DatagramPacket(buf, buf.size)
                 val ok = runCatching { sock.receive(p); true }.getOrDefault(false)
                 if (!ok) break
+                // MEDYA. Bu dongu soketin TEK alicisi; sesin kendi
+                // dongusu olsaydi paketleri birbirinden calarlardi.
+                if (p.length > 5 && p.data[0] == 0x01.toByte()) {
+                    audio?.ingest(p.data, p.length)
+                    continue
+                }
                 val text = String(p.data, 0, p.length)
                 val src = p.address.hostAddress to p.port
                 when {
                     text.startsWith("ANDROS-PUNCH-ACK") -> {
-                        remote = src; punching = false; markConnected(); break
+                        // Dongu DEVAM ediyor: medya da buradan geciyor.
+                        remote = src; punchingSend = false; markConnected()
                     }
                     text.startsWith("ANDROS-PUNCH") -> {
                         // Biz aldik ama o bizi almamis olabilir: ONAY
@@ -191,9 +203,10 @@ class CallEngine private constructor(private val ctx: Context) {
             }
         }
 
+        punchingSend = true
         thread(isDaemon = true, name = "andros-punch-send") {
             var n = 0
-            while (punching && n < 40) {
+            while (punchingSend && n < 40) {
                 send(sock, remote ?: r, "ANDROS-PUNCH")
                 if (n == 0) Log.i(TAG, "delik aciliyor: ${r.first}:${r.second}")
                 n++
@@ -201,8 +214,8 @@ class CallEngine private constructor(private val ctx: Context) {
             }
             // Sekiz saniye sonunda hala sessizse basarisiz. Simetrik
             // NAT ve operator CGNAT'inda olabiliyor; rolemiz yok.
-            if (punching && state is State.Connecting) finish("nopath", null)
-            punching = false
+            if (punchingSend && state is State.Connecting) finish("nopath", null)
+            punchingSend = false
         }
     }
 
@@ -217,8 +230,39 @@ class CallEngine private constructor(private val ctx: Context) {
         if (announced) return
         announced = true
         Log.i(TAG, "dogrudan baglanti kuruldu")
+        // Ses HEMEN baslasin: "gorusme suruyor" deyip sessiz kalmak,
+        // baglanti kurulmamis gibi hissettiriyor.
+        val sock = socket
+        val r = remote
+        val target = (state as? State.Connecting)?.peer ?: peer
+        val k = hub.sharedKey(target)
+        if (sock != null && r != null && k != null) {
+            val a = CallAudio(sock)
+            audio = a
+            a.start(r, k, hub.id < target)
+            setInCallMode(true)
+        } else {
+            Log.w(TAG, "ortak anahtar yok, ses acilamadi")
+        }
         (state as? State.Connecting)?.let { set(State.Active(it.peer, wantsVideo)) }
     }
+
+    /// Sistem "gorusmedeyiz" bilsin: ses yonlendirmesi, yanki
+    /// bastirma ve ses tuslarinin gorusme seviyesini degistirmesi
+    /// buna bagli.
+    private fun setInCallMode(on: Boolean) {
+        runCatching {
+            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            am.mode = if (on) android.media.AudioManager.MODE_IN_COMMUNICATION
+                      else android.media.AudioManager.MODE_NORMAL
+        }
+    }
+
+    /// Gorusme sirasindaki denetimler.
+    fun setMicMuted(muted: Boolean) { audio?.micMuted = muted }
+    fun setSpeakerMuted(muted: Boolean) { audio?.speakerMuted = muted }
+    val micMuted: Boolean get() = audio?.micMuted ?: false
+    val speakerMuted: Boolean get() = audio?.speakerMuted ?: false
 
     // MARK: - Bitis
 
@@ -240,7 +284,10 @@ class CallEngine private constructor(private val ctx: Context) {
 
     private fun finish(reason: String, note: String?) {
         cancelTimeout()
+        audio?.stop(); audio = null
+        setInCallMode(false)
         punching = false
+        punchingSend = false
         runCatching { socket?.close() }
         socket = null
         remote = null

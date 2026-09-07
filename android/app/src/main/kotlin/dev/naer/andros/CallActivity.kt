@@ -34,6 +34,9 @@ class CallActivity : Activity() {
     private lateinit var accept: Button
     private lateinit var decline: Button
     private lateinit var quick: Button
+    private lateinit var controls: LinearLayout
+    private lateinit var micButton: Button
+    private lateinit var speakerButton: Button
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -56,6 +59,15 @@ class CallActivity : Activity() {
         accept = findViewById(R.id.callAccept)
         decline = findViewById(R.id.callDecline)
         quick = findViewById(R.id.callQuick)
+        controls = findViewById(R.id.callControls)
+        micButton = findViewById(R.id.callMic)
+        speakerButton = findViewById(R.id.callSpeaker)
+        micButton.setOnClickListener {
+            engine.setMicMuted(!engine.micMuted); refreshControls()
+        }
+        speakerButton.setOnClickListener {
+            engine.setSpeakerMuted(!engine.speakerMuted); refreshControls()
+        }
 
         accept.setOnClickListener { engine.accept() }
         decline.setOnClickListener {
@@ -104,6 +116,8 @@ class CallActivity : Activity() {
                 accept.visibility = View.GONE
                 decline.setText(R.string.hang_up)
                 quick.visibility = View.GONE
+                controls.visibility = View.VISIBLE
+                refreshControls()
             }
             is CallEngine.State.Ended -> {
                 stateText.text = when (s.reason) {
@@ -129,6 +143,13 @@ class CallActivity : Activity() {
         stateText.text = state
         note.visibility = View.GONE
         buttons.visibility = View.VISIBLE
+        controls.visibility = View.GONE
+    }
+
+    private fun refreshControls() {
+        micButton.setText(if (engine.micMuted) R.string.mic_off else R.string.mic_on)
+        speakerButton.setText(if (engine.speakerMuted) R.string.sound_off
+                              else R.string.sound_on)
     }
 
     /// Ag KIMLIK konusuyor; kullaniciya 16 haneli dizi gostermek kimin

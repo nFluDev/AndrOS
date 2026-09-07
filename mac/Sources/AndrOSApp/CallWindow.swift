@@ -73,7 +73,13 @@ final class CallWindowController: NSWindowController {
     }
 
     /// Durum degisince pencereyi tazeler; gerekiyorsa acar ya da kapatir.
-    func apply(_ state: CallEngine.State, name: (String) -> String) {
+    /// Son ad cozucusu. Denetim dugmeleri pencereyi yeniden ciziyor
+    /// ve o anda cozucu elde olmazsa ekranda ham kimlik kalirdi.
+    private var resolveName: (String) -> String = { $0 }
+
+    func apply(_ state: CallEngine.State,
+               name: @escaping (String) -> String) {
+        resolveName = name
         switch state {
         case .idle:
             close()
@@ -111,8 +117,18 @@ final class CallWindowController: NSWindowController {
 
         case .active(let p, _):
             show(name(p), L("Görüşme sürüyor", "In call"))
-            setButtons([("phone.down.fill", L("Kapat", "Hang up"),
-                         #selector(hangUp), NSColor.systemRed)])
+            setButtons([
+                (CallAudio.shared.micMuted ? "mic.slash.fill" : "mic.fill",
+                 CallAudio.shared.micMuted ? L("Mikrofon kapalı", "Mic off")
+                                           : L("Mikrofon", "Mic"),
+                 #selector(toggleMic), NSColor.secondaryLabelColor),
+                (CallAudio.shared.speakerMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                 CallAudio.shared.speakerMuted ? L("Ses kapalı", "Muted")
+                                               : L("Ses", "Sound"),
+                 #selector(toggleSpeaker), NSColor.secondaryLabelColor),
+                ("phone.down.fill", L("Kapat", "Hang up"),
+                 #selector(hangUp), NSColor.systemRed),
+            ])
             quickBox.isHidden = true
 
         case .ended(let reason, let note):
@@ -166,6 +182,17 @@ final class CallWindowController: NSWindowController {
     }
 
     @objc private func accept() { CallEngine.shared.accept() }
+
+    /// Gorusme denetimleri. Durum degisince dugmeler yeniden
+    /// cizilsin diye o anki durumu tekrar uyguluyoruz.
+    @objc private func toggleMic() {
+        CallAudio.shared.micMuted.toggle()
+        apply(CallEngine.shared.state, name: resolveName)
+    }
+    @objc private func toggleSpeaker() {
+        CallAudio.shared.speakerMuted.toggle()
+        apply(CallEngine.shared.state, name: resolveName)
+    }
     @objc private func hangUp() { CallEngine.shared.hangUp() }
     @objc private func decline() { CallEngine.shared.decline() }
 

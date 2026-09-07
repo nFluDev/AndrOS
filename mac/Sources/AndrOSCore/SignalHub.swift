@@ -180,6 +180,10 @@ public final class SignalHub {
         c.send(to: peer, envelope: env)
     }
 
+    /// Bu kisiyle olan ortak anahtar — medya sifrelemesi de bunu
+    /// kullaniyor, ayri bir anahtar dagitimi gereksiz olurdu.
+    public func sharedKey(for peer: String) -> SymmetricKey? { key(for: peer) }
+
     private func key(for peer: String) -> SymmetricKey? {
         if let k = sharedKeys[peer] { return k }
         guard let p = peers[peer],

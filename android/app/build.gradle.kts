@@ -28,8 +28,8 @@ android {
         applicationId = "dev.naer.andros"
         minSdk = 26            // Android 8.0 — kullanicinin telefonu Android 11
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.1.0-beta.14"
+        versionCode = 15
+        versionName = "0.1.0-beta.15"
     }
 
     signingConfigs {

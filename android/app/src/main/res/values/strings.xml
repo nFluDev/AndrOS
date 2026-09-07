@@ -48,4 +48,8 @@
     <string name="decline_with_note">Mesajla reddet…</string>
     <string name="own_note">Kendi metnim…</string>
     <string name="incoming_call">Gelen arama</string>
+    <string name="mic_on">Mikrofon</string>
+    <string name="mic_off">Mikrofon kapalı</string>
+    <string name="sound_on">Ses</string>
+    <string name="sound_off">Ses kapalı</string>
 </resources>
