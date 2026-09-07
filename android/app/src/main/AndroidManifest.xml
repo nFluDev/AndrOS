@@ -4,13 +4,15 @@
 
     <!-- Ag: sunucu ve mDNS duyurusu -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- REQUEST_INSTALL_PACKAGES KALDIRILDI.
-         Play Protect'in "zararli olabilir" kararina katkida bulunan
-         sinyallerden biriydi. Guncelleme artik sistemin indirme
-         yoneticisine birakiliyor: APK'yi o indiriyor ve kurulum
-         ekranini o aciyor, yani KURAN BIZ DEGILIZ ve bu izne
-         ihtiyacimiz yok. Bedeli kullanicinin bildirime bir kez daha
-         dokunmasi. -->
+    <!-- Gomulu guncelleyici: APK'yi indirip kurulum ekranini aciyoruz.
+         Kurulumu yine ANDROID onayliyor; sessiz kurulum yok.
+
+         Bu izin bir sure KALDIRILDI ve geri kondu: Play Protect'in
+         karari degismedi (olculdu — izinsiz paket de reddedildi).
+         Baskin sinyal jest gonderebilen erisilebilirlik hizmeti ve o
+         kalkamaz. Kullaniciyi ekstra bir dokunusa mahkum etmenin
+         karsiliginda hicbir sey kazanmiyorduk. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
