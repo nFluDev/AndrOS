@@ -51,6 +51,9 @@ public final class CallEngine {
     /// kapanmis bir aramanin "kabul" iletisi yeni aramayi bozmasin.
     private var callID = ""
     private var peer = ""
+    /// Gecmise dogru sure yazabilmek icin: baglanti ne zaman kuruldu.
+    private var connectedAt: Date?
+    private var outgoing = false
     private var wantsVideo = false
     private var socket: Int32 = -1
     private var remote: (host: String, port: UInt16)?
@@ -66,6 +69,8 @@ public final class CallEngine {
         guard case .idle = state else { return }
         callID = UUID().uuidString
         peer = id
+        outgoing = true
+        connectedAt = nil
         wantsVideo = video
         state = .calling(peer: id)
 
@@ -135,6 +140,8 @@ public final class CallEngine {
             }
             callID = cid
             peer = from
+            outgoing = false
+            connectedAt = nil
             let video = m["video"] as? Bool ?? false
             remote = address(from: m)
             state = .ringing(peer: from, video: video)
@@ -305,6 +312,7 @@ public final class CallEngine {
     private func markConnected() {
         guard !announced else { return }
         announced = true
+        connectedAt = Date()
         Log.write("doğrudan bağlantı kuruldu")
         // Ses HEMEN baslasin: "görüşme sürüyor" yazip sessiz kalmak,
         // baglanti kurulmamis gibi hissettiriyor.
@@ -344,6 +352,16 @@ public final class CallEngine {
     private func cancelRingTimeout() { ringTimeout?.cancel(); ringTimeout = nil }
 
     private func finish(_ reason: EndReason, note: String?) {
+        // GECMISE YAZ. Bu aramalar operatorden gecmiyor, telefonun
+        // kendi arama kaydinda hic gorunmuyorlar — kayit bizde degilse
+        // hicbir yerde yok.
+        if !peer.isEmpty {
+            let seconds = connectedAt.map { Int(Date().timeIntervalSince($0)) } ?? 0
+            CallHistory.shared.add(peer: peer, outgoing: outgoing,
+                                   connected: connectedAt != nil,
+                                   seconds: seconds, note: note)
+        }
+        connectedAt = nil
         CallAudio.shared.stop()
         announced = false
         cancelRingTimeout()

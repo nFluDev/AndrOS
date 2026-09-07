@@ -130,6 +130,14 @@ public extension AndroidData {
         public let kind: String
         public let date: Date
         public let duration: Int
+
+        /// Arayuz de kayit uretebilsin: AndrOS aramalari telefonun
+        /// kaydinda gorunmuyor ve ayni listeye eklenmesi gerekiyor.
+        public init(number: String, name: String, kind: String,
+                    date: Date, duration: Int) {
+            self.number = number; self.name = name; self.kind = kind
+            self.date = date; self.duration = duration
+        }
     }
 
     /// Arama gecmisi — YALNIZ uygulama ile mumkun. Android, arama kaydi

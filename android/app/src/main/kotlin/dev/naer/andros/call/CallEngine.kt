@@ -38,6 +38,10 @@ class CallEngine private constructor(private val ctx: Context) {
     private val hub = Hub.get(ctx)
     private var callID = ""
     private var peer = ""
+    /// Gecmise dogru sure yazabilmek icin.
+    private var connectedAt = 0L
+    private var outgoing = false
+    private val history by lazy { CallHistory(ctx) }
     private var wantsVideo = false
     private var socket: DatagramSocket? = null
     private var remote: Pair<String, Int>? = null
@@ -57,6 +61,8 @@ class CallEngine private constructor(private val ctx: Context) {
         if (state !is State.Idle) return
         callID = UUID.randomUUID().toString()
         peer = peerId
+        outgoing = true
+        connectedAt = 0L
         wantsVideo = video
         set(State.Calling(peerId))
         thread(isDaemon = true, name = "andros-call-invite") {
@@ -123,6 +129,8 @@ class CallEngine private constructor(private val ctx: Context) {
                 }
                 callID = cid
                 peer = from
+                outgoing = false
+                connectedAt = 0L
                 remote = addressOf(m)
                 set(State.Ringing(from, m.optBoolean("video")))
                 armTimeout(45_000)
@@ -229,6 +237,7 @@ class CallEngine private constructor(private val ctx: Context) {
     private fun markConnected() {
         if (announced) return
         announced = true
+        connectedAt = System.currentTimeMillis()
         Log.i(TAG, "dogrudan baglanti kuruldu")
         // Ses HEMEN baslasin: "gorusme suruyor" deyip sessiz kalmak,
         // baglanti kurulmamis gibi hissettiriyor.
@@ -283,6 +292,16 @@ class CallEngine private constructor(private val ctx: Context) {
     private fun cancelTimeout() { ringTimeout?.let { main.removeCallbacks(it) }; ringTimeout = null }
 
     private fun finish(reason: String, note: String?) {
+        // GECMISE YAZ. Bu aramalar operatorden gecmiyor, telefonun
+        // kendi arama kaydinda hic gorunmuyorlar.
+        if (peer.isNotEmpty()) {
+            val secs = if (connectedAt > 0)
+                ((System.currentTimeMillis() - connectedAt) / 1000).toInt() else 0
+            runCatching {
+                history.add(peer, outgoing, connectedAt > 0, secs, note)
+            }
+        }
+        connectedAt = 0L
         cancelTimeout()
         audio?.stop(); audio = null
         setInCallMode(false)

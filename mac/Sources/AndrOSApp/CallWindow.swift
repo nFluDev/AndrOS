@@ -117,6 +117,17 @@ final class CallWindowController: NSWindowController {
 
         case .active(let p, _):
             show(name(p), L("Görüşme sürüyor", "In call"))
+            // GUVENLIK NUMARASI. Sunucu numara-kimlik eslemesinde
+            // yalan soylerse araya girebilir; buna karsi tek gercek
+            // savunma iki tarafin AYNI sayiyi gormesi. Sayi
+            // kimliklerden turetiliyor, sunucudan degil.
+            noteLabel.stringValue = L("Güvenlik numarası: ", "Safety number: ")
+                + SafetyNumber.compute(SignalHub.shared.id, p)
+            noteLabel.textColor = .tertiaryLabelColor
+            noteLabel.font = .monospacedSystemFont(ofSize: 10, weight: .regular)
+            noteLabel.isHidden = false
+            noteLabel.toolTip = L("Karşı taraftaki sayıyla aynıysa aranızda kimse yok.",
+                                  "If it matches the other side, nobody is in between.")
             setButtons([
                 (CallAudio.shared.micMuted ? "mic.slash.fill" : "mic.fill",
                  CallAudio.shared.micMuted ? L("Mikrofon kapalı", "Mic off")
@@ -157,6 +168,8 @@ final class CallWindowController: NSWindowController {
     }
 
     private func show(_ who: String, _ state: String) {
+        noteLabel.textColor = .systemOrange
+        noteLabel.font = .systemFont(ofSize: 12)
         avatar.initial = String(who.prefix(1)).uppercased()
         avatar.seed = who.hashValue
         nameLabel.stringValue = who

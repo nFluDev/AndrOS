@@ -739,6 +739,20 @@ final class CallsPanel: NSViewController, AndrOSPanel,
         load()
     }
 
+    /// Numaranin rehberdeki adi. AndrOS aramalari kimlik tasiyor;
+    /// ekranda 16 haneli bir dizi gostermek kimin aradigini soylemiyor.
+    private static var nameCache: [String: String] = [:]
+
+    private static func contactName(_ number: String, in d: AndroidData) -> String? {
+        if let hit = nameCache[number] { return hit }
+        let want = SignalClient.normalize(number)
+        guard let c = d.contactsPreferringApp().first(where: {
+            SignalClient.normalize($0.number) == want
+        }) else { return nil }
+        nameCache[number] = c.name
+        return c.name
+    }
+
     private func load() {
         // AYNI ANDA tek yukleme. Ust uste binen istekler adb'yi
         // doyuruyor, uygulama koprusunun istekleri de arkada bekleyip
@@ -748,7 +762,20 @@ final class CallsPanel: NSViewController, AndrOSPanel,
         isLoading = true
         spinner.startAnimation(nil)
         DispatchQueue.global().async { [weak self] in
-            let list = d.callLog()
+            var list = d.callLog()
+            // ANDROS ARAMALARINI DA KAT. Bunlar operatorden gecmiyor,
+            // telefonun kendi arama kaydinda hic gorunmuyorlar; ayri bir
+            // liste yapmak ayni kisiyle olan gorusmeleri ikiye bolerdi.
+            for e in CallHistory.shared.all() {
+                let number = NetworkMessages.shared.number(forPeer: e.peer) ?? e.peer
+                let name = Self.contactName(number, in: d) ?? number
+                let kind = e.connected ? (e.outgoing ? "outgoing" : "incoming")
+                                       : (e.outgoing ? "outgoing" : "missed")
+                list.append(AndroidData.CallEntry(number: number, name: name,
+                                                  kind: kind, date: e.at,
+                                                  duration: e.seconds))
+            }
+            list.sort { $0.date > $1.date }
             let hasApp = d.companion?.isReady == true
             DispatchQueue.main.async {
                 guard let self else { return }

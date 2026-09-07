@@ -113,6 +113,14 @@ class CallActivity : Activity() {
             }
             is CallEngine.State.Active -> {
                 show(who(s.peer), "Görüşme sürüyor")
+                // GUVENLIK NUMARASI. Sunucu numara-kimlik eslemesinde
+                // yalan soylerse araya girebilir; buna karsi tek gercek
+                // savunma iki tarafin AYNI sayiyi gormesi.
+                note.text = "Güvenlik numarası\n" +
+                    dev.naer.andros.call.SafetyNumber.compute(hub.id, s.peer)
+                note.setTextColor(getColor(R.color.text_dim))
+                note.textSize = 12f
+                note.visibility = View.VISIBLE
                 accept.visibility = View.GONE
                 decline.setText(R.string.hang_up)
                 quick.visibility = View.GONE
@@ -142,6 +150,8 @@ class CallActivity : Activity() {
         name.text = whoText
         stateText.text = state
         note.visibility = View.GONE
+        note.setTextColor(getColor(R.color.warn))
+        note.textSize = 15f
         buttons.visibility = View.VISIBLE
         controls.visibility = View.GONE
     }
