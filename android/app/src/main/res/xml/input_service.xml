@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Girdi hizmeti: baska uygulamalara dokunabilmek icin
-     `canPerformGestures` sart. Ekran icerigini OKUMUYORUZ
-     (`accessibilityEventTypes` bos): yalnizca dokunma gonderiyoruz ve
-     odaklanmis metin alanini buluyoruz. -->
+<!-- Girdi hizmeti.
+     `canPerformGestures` şart: başka uygulamalara dokunmanın adb'siz
+     tek yolu bu. `canRetrieveWindowContent` de şart ama yalnızca
+     ODAKLANMIŞ METİN ALANINI bulmak için — ekran içeriğini okumuyor,
+     hiçbir yere göndermiyoruz.
+
+     `flagRetrieveInteractiveWindows` KALDIRILDI: pencere listesini hiç
+     kullanmıyorduk ve istemediğimiz bir yetkiyi istemek, hem güvenlik
+     tarayıcılarına hem kullanıcıya yanlış bir şey söylüyordu. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeViewFocused"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows"
+    android:accessibilityFlags="flagDefault"
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
     android:description="@string/input_service_desc"

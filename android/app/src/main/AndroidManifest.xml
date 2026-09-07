@@ -124,6 +124,17 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Arama ekrani. Kilit ekraninin USTUNDE acilmali: gelen
+             arama telefon cebindeyken de gorunmeli. -->
+        <activity
+            android:name=".CallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:showOnLockScreen="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.AndrOS" />
+
         <!-- Girdi: baska uygulamalara dokunmanin adb'siz TEK yolu.
              Kullanici Ayarlar > Erisilebilirlik'ten aciyor. -->
         <service

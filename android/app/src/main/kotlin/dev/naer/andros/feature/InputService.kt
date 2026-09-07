@@ -167,6 +167,23 @@ class InputService : AccessibilityService() {
     private fun findFocused(): AccessibilityNodeInfo? =
         findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
 
+    /**
+     * Hizmeti KENDI KENDINE kapatir.
+     *
+     * Neden gerekiyor: bankacilik uygulamalari, jest gonderebilen ACIK
+     * bir erisilebilirlik hizmeti gordugunde calismayi reddediyor. Bu
+     * DOGRU bir davranis — bankacilik truvasi tam olarak boyle calisir
+     * ve uygulama "acik mi" diye bakiyor, kimin acik oldugu onu
+     * ilgilendirmiyor. Kullaniciyi Ayarlar'da menu menu gezdirmek
+     * yerine tek dokunusla kapatiyoruz.
+     */
+    fun turnOff() {
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 24) disableSelf()
+        }.onFailure { Log.w(TAG, "kapatilamadi: ${it.message}") }
+        instance = null
+    }
+
     companion object {
         private const val TAG = "AndrOS.Input"
         @Volatile var instance: InputService? = null

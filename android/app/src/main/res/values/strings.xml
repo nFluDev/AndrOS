@@ -40,4 +40,12 @@
     <string name="tab_chat">Sohbetler</string>
     <string name="write_message">Mesaj yaz</string>
     <string name="send">Gönder</string>
+    <string name="turn_off_input">Kontrolü kapat (bankacılık uygulamaları için)</string>
+    <string name="input_off_done">Kontrol kapatıldı. Bankacılık uygulaması hâlâ uyarıyorsa telefonu yeniden başlat.</string>
+    <string name="accept">Kabul et</string>
+    <string name="decline">Reddet</string>
+    <string name="hang_up">Kapat</string>
+    <string name="decline_with_note">Mesajla reddet…</string>
+    <string name="own_note">Kendi metnim…</string>
+    <string name="incoming_call">Gelen arama</string>
 </resources>

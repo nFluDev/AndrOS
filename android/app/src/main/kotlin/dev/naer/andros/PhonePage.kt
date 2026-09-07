@@ -437,6 +437,16 @@ class PhonePage(
     private fun call(number: String) {
         val n = number.trim()
         if (n.isBlank()) return
+        // Karsi taraf AndrOS aginda BAGLIYSA internetten: ucretsiz ve
+        // uctan uca sifreli. Degilse telefonun hattina dusuyoruz.
+        val hub = dev.naer.andros.call.Hub.get(activity)
+        val peer = hub.peerFor(n)
+        if (peer != null && hub.reachable.values.contains(peer)) {
+            hub.store.remember(peer, n)
+            dev.naer.andros.call.CallEngine.get(activity).call(peer, video = false)
+            activity.startActivity(android.content.Intent(activity, CallActivity::class.java))
+            return
+        }
         val direct = Permissions.has(activity, Manifest.permission.CALL_PHONE)
         val action = if (direct) Intent.ACTION_CALL else Intent.ACTION_DIAL
         runCatching {

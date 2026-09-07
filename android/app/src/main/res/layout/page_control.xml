@@ -83,6 +83,17 @@
             android:text="Masaüstü ▶" />
     </LinearLayout>
 
+    <!-- Bankacılık uygulamaları, jest gönderebilen AÇIK bir
+         erişilebilirlik hizmeti gördüğünde çalışmayı reddediyor.
+         Ayarlar'da menü menü gezmek yerine buradan kapatılıyor. -->
+    <Button
+        android:id="@+id/disableInput"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="@string/turn_off_input" />
+
     <TextView
         android:id="@+id/controlHint"
         android:layout_width="match_parent"

@@ -86,6 +86,11 @@ class AndrOSService : Service() {
                 android.util.Log.i("AndrOS", "AndrOS mesaji [$from]: ${text.take(40)}")
                 notifyMessage(from, text)
             }
+            // Gelen arama: davet hizmete dusuyor, ekran onun uzerine
+            // aciliyor. Uygulama kapaliyken de calismasi gerekiyor.
+            val calls = dev.naer.andros.call.CallEngine.get(this)
+            hub.onCall = { from, payload -> calls.handle(from, payload) }
+            calls.onState = { st -> onCallState(st) }
             hub.start()
             // KENDI NUMARAMIZI BILDIR. Bunu yapmayan cihazi kimse
             // numarayla bulamaz — yalniz kimligi bilenler yazabilir.
@@ -307,6 +312,43 @@ class AndrOSService : Service() {
             }
     }.getOrDefault("")
 
+    /**
+     * Arama durumu degisti.
+     *
+     * Cagri EKRANI arka plandan aciliyor. Android 10'dan beri arka
+     * plandan etkinlik acmak yasak; istisnasi TAM EKRAN NIYETLI
+     * bildirim — telefon uygulamalarinin kullandigi yol da bu.
+     * Bildirimi her kosulda kuruyoruz ki ekran acilamazsa kullanici
+     * yine de gorsun.
+     */
+    private fun onCallState(st: dev.naer.andros.call.CallEngine.State) {
+        if (st !is dev.naer.andros.call.CallEngine.State.Ringing) {
+            runCatching {
+                androidx.core.app.NotificationManagerCompat.from(this).cancel(NOTIF_CALL)
+            }
+            return
+        }
+        val who = dev.naer.andros.call.Hub.get(this).store.number(st.peer) ?: st.peer
+        val screen = Intent(this, CallActivity::class.java)
+            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pi = PendingIntent.getActivity(this, 11, screen,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Gelen arama")
+            .setContentText(who)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setFullScreenIntent(pi, true)
+            .setOngoing(true)
+            .setContentIntent(pi)
+            .build()
+        runCatching {
+            androidx.core.app.NotificationManagerCompat.from(this).notify(NOTIF_CALL, n)
+        }
+        runCatching { startActivity(screen) }
+    }
+
     private fun notifyMessage(from: String, text: String) {
         val hub = dev.naer.andros.call.Hub.get(this)
         val who = hub.store.number(from) ?: from
@@ -359,6 +401,7 @@ class AndrOSService : Service() {
         private const val CHANNEL_QUIET = "andros.connection.quiet"
         private const val NOTIF_ID = 1
         private const val NOTIF_CAPTURE = 2
+        private const val NOTIF_CALL = 3
         private const val NOTIF_MESSAGE = 1000
         @Volatile var running = false
             private set

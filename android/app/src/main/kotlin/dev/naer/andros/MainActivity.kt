@@ -278,6 +278,22 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.leftClick).setOnClickListener { trackpad.click(false) }
         findViewById<Button>(R.id.rightClick).setOnClickListener { trackpad.click(true) }
         findViewById<Button>(R.id.keyboardButton).setOnClickListener { toggleKeyboard() }
+        // Bankacilik uygulamalari ACIK bir jest hizmetini kabul
+        // etmiyor — dogru davranis, cunku truvalar tam olarak boyle
+        // calisiyor. Tek dokunusla kapatiyoruz; yeniden acmak icin
+        // Ayarlar'a gitmek gerekiyor, bu da bilincli.
+        findViewById<Button>(R.id.disableInput).setOnClickListener {
+            val svc = InputService.instance
+            if (svc == null) {
+                android.widget.Toast.makeText(this, "Kontrol zaten kapalı.",
+                    android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                svc.turnOff()
+                android.widget.Toast.makeText(this, getString(R.string.input_off_done),
+                    android.widget.Toast.LENGTH_LONG).show()
+            }
+            refreshControlStatus()
+        }
         // Masaustu / Mission Control DUGMELERDE: uc parmak hareketini
         // Android'in kendisi kapiyor, bize ulasmiyor.
         findViewById<Button>(R.id.deskLeft).setOnClickListener { trackpad.gesture("desktopLeft") }
