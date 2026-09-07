@@ -54,6 +54,10 @@ class CallAudio(private val socket: DatagramSocket) {
         // ayni nonce iki kez kullanilir ve sifreleme coker.
         sendDirection = if (iAmLower) 1 else 2
         sendSeq = 0
+        synchronized(queueLock) {
+            frames.clear(); playhead = 0; lastFrame = null
+            received = 0; lost = 0; redundant = false; previousFrame = null
+        }
         running = true
 
         val minIn = AudioRecord.getMinBufferSize(SAMPLE_RATE,
@@ -92,6 +96,7 @@ class CallAudio(private val socket: DatagramSocket) {
         r.startRecording()
         t.play()
         thread(isDaemon = true, name = "andros-call-mic") { capture() }
+        thread(isDaemon = true, name = "andros-call-play") { playback() }
         Log.i(TAG, "gorusme sesi acildi -> ${remote.first}:${remote.second}")
     }
 
@@ -116,11 +121,28 @@ class CallAudio(private val socket: DatagramSocket) {
         }
     }
 
+    /// Onceki kareyi de yolluyor muyuz?
+    ///
+    /// Tek paketlik kayiplar konusmada en cok duyulan seydir; bir
+    /// sonraki pakete onceki kareyi eklemek onlari GORUNMEZ yapiyor.
+    /// Bedeli bant genisliginin iki katina cikmasi, o yuzden HER ZAMAN
+    /// degil: yalniz gercekten kayip olculunce aciliyor.
+    @Volatile private var redundant = false
+    private var previousFrame: ByteArray? = null
+
     private fun send(samples: ShortArray, count: Int) {
         val k = key ?: return
         val to = remote ?: return
-        val payload = ByteArray(count)
-        for (i in 0 until count) payload[i] = MuLaw.encode(samples[i])
+        val current = ByteArray(count)
+        for (i in 0 until count) current[i] = MuLaw.encode(samples[i])
+
+        val prev = previousFrame
+        val withPrev = redundant && prev != null
+        val payload = ByteArray(1 + count + if (withPrev) prev!!.size else 0)
+        payload[0] = if (withPrev) 1 else 0
+        System.arraycopy(current, 0, payload, 1, count)
+        if (withPrev) System.arraycopy(prev!!, 0, payload, 1 + count, prev.size)
+        previousFrame = current
         sendSeq++
         val sealed = MediaCrypto.seal(payload, k, sendDirection, sendSeq) ?: return
 
@@ -154,12 +176,100 @@ class CallAudio(private val socket: DatagramSocket) {
                   ((packet[3].toLong() and 0xFF) shl 8) or
                   (packet[4].toLong() and 0xFF)
         val dir: Byte = if (sendDirection == 1.toByte()) 2 else 1
-        val body = packet.copyOfRange(5, length)
-        val plain = MediaCrypto.open(body, k, dir, seq) ?: return
-        if (speakerMuted) return
-        val out = ShortArray(plain.size)
-        for (i in plain.indices) out[i] = MuLaw.decode(plain[i])
-        runCatching { track?.write(out, 0, out.size) }
+        val plain = MediaCrypto.open(packet.copyOfRange(5, length), k, dir, seq) ?: return
+        if (plain.size <= 1) return
+
+        val hasPrevious = plain[0] == 1.toByte()
+        val frameLen = if (hasPrevious) (plain.size - 1) / 2 else plain.size - 1
+        if (frameLen <= 0) return
+
+        synchronized(queueLock) {
+            store(seq, plain.copyOfRange(1, 1 + frameLen))
+            // Onceki kare de geldiyse kaybolmus olabilecek yeri doldur.
+            if (hasPrevious && seq > 1 && !frames.containsKey(seq - 1) && seq - 1 >= playhead) {
+                store(seq - 1, plain.copyOfRange(1 + frameLen, plain.size))
+            }
+            received++
+        }
+        updateStats()
+    }
+
+    /**
+     * Gelen kareler SIRA NUMARASIYLA saklaniyor.
+     *
+     * Once geldigi gibi calmak denendi ve yanlisti: sirasi bozulan
+     * paket sesi bozuyor, kayip paket ise sessizlik deligi birakiyordu.
+     */
+    private val frames = HashMap<Long, ShortArray>()
+    private val queueLock = Any()
+    private var playhead = 0L
+    private var lastFrame: ShortArray? = null
+    /// Kac kare ONDEN bekletiliyor; ag kotulestikce buyuyor.
+    @Volatile private var depth = 3
+    private var received = 0
+    private var lost = 0
+    private var statWindow = System.currentTimeMillis()
+
+    private fun store(seq: Long, mulaw: ByteArray) {
+        if (seq < playhead || frames.containsKey(seq)) return
+        val out = ShortArray(mulaw.size)
+        for (i in mulaw.indices) out[i] = MuLaw.decode(mulaw[i])
+        frames[seq] = out
+        if (playhead == 0L) playhead = seq
+        // Kuyruk siserse gecikme birikiyor: ONE atla. Gec kalmis sesi
+        // calmak, atlamaktan kotu.
+        if (frames.size > depth + 8) {
+            val newest = frames.keys.max()
+            val target = newest - depth
+            frames.keys.filter { it < target }.forEach { frames.remove(it) }
+            playhead = target
+        }
+    }
+
+    /// Kayip orani yuksekse yedekli gonderimi ac, dusunce kapat.
+    private fun updateStats() {
+        val now = System.currentTimeMillis()
+        if (now - statWindow < 5000) return
+        val total = received + lost
+        val ratio = if (total > 0) lost.toDouble() / total else 0.0
+        if (ratio > 0.02 && !redundant) {
+            redundant = true
+            Log.i(TAG, "kayip %${"%.1f".format(ratio * 100)} — yedekli gonderim acildi")
+        } else if (ratio < 0.005 && redundant) {
+            redundant = false
+            Log.i(TAG, "ag duzeldi — yedekli gonderim kapandi")
+        }
+        depth = if (ratio > 0.05) 6 else if (ratio > 0.01) 4 else 3
+        received = 0; lost = 0; statWindow = now
+    }
+
+    /**
+     * Calma dongusu.
+     *
+     * Kareleri SIRAYLA tuketiyor. Eksik kare varsa ve yeterince
+     * bekledik ise sessizlik yerine son karenin SONEN halini caliyor —
+     * kesik kesik duyulmasindansa kisa bir uzatma cok daha az belli
+     * ediyor.
+     */
+    private fun playback() {
+        while (running) {
+            val next: ShortArray? = synchronized(queueLock) {
+                val f = frames.remove(playhead)
+                if (f != null) { lastFrame = f; playhead++; f }
+                else if (frames.size >= depth) {
+                    lost++
+                    playhead++
+                    val last = lastFrame
+                    if (last == null) ShortArray(FRAME_SAMPLES)
+                    else ShortArray(last.size) { i ->
+                        (last[i] * (1 - i.toDouble() / last.size) * 0.7).toInt().toShort()
+                    }
+                } else null
+            }
+            if (next == null) { Thread.sleep(5); continue }
+            if (!speakerMuted) runCatching { track?.write(next, 0, next.size) }
+            else Thread.sleep(20)
+        }
     }
 }
 

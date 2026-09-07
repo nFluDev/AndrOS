@@ -30,12 +30,27 @@ public final class CallAudio {
 
     /// Gelen sesin bekleme kuyrugu.
     ///
-    /// Paketler ag yuzunden duzensiz araliklarla geliyor; dogrudan
-    /// calmak citirti demek. Kucuk bir tampon (60 ms) bunu duzeltiyor;
-    /// buyutmek gecikme ekler, kucultmek citirti.
+    /// Paketler ag yuzunden duzensiz araliklarla VE SIRASIZ geliyor.
+    /// Once geldigi gibi eklemek denendi ve yanlisti: sirasi bozulan
+    /// paket sesi bozuyor, kayip paket ise sessizlik deligi biraki-
+    /// yordu. Artik kareler SIRA NUMARASIYLA saklaniyor, sirayla
+    /// tuketiliyor ve eksik kare KAYBOLMUS sayilmadan once kisa bir
+    /// sure bekletiliyor.
+    private var frames: [UInt64: [Int16]] = [:]
+    private var playhead: UInt64 = 0
     private var jitter: [Int16] = []
     private let jitterLock = NSLock()
-    private let jitterTarget = frameSamples * 3
+    /// Kac kare ONDEN bekletiyoruz. Buyutmek gecikme, kucultmek
+    /// citirti; ag kotulestikce kendiliginden buyuyor.
+    private var depth = 3
+    /// Son cozulen kare — kayip paket yerine bunun sonmus hali
+    /// caliniyor. Sessizlik koymak "kesik kesik" duyuluyordu.
+    private var lastFrame: [Int16] = []
+
+    // Olcum: kayip orani redundansi acip kapatiyor.
+    private var received = 0
+    private var lost = 0
+    private var statWindow = Date()
 
     private var socket: Int32 = -1
     private var remote: (host: String, port: UInt16)?
@@ -60,7 +75,11 @@ public final class CallAudio {
         key = k
         sendDirection = iAmLower ? 1 : 2
         sendSeq = 0
-        jitterLock.lock(); jitter.removeAll(); jitterLock.unlock()
+        jitterLock.lock()
+        jitter.removeAll(); frames.removeAll(); lastFrame.removeAll()
+        playhead = 0; received = 0; lost = 0; redundant = false
+        previousFrame.removeAll()
+        jitterLock.unlock()
         running = true
         startCapture()
         startPlayback()
@@ -139,8 +158,7 @@ public final class CallAudio {
             else { return noErr }
             self.jitterLock.lock()
             for i in 0..<Int(frames) {
-                // Kuyruk bosalirsa SESSIZLIK koyuyoruz; eski orneği
-                // tekrarlamak metalik bir yanki yapiyor.
+                if self.jitter.isEmpty { self.pullNextFrame() }
                 if self.jitter.isEmpty || self.speakerMuted {
                     ptr[i] = 0
                 } else {
@@ -157,10 +175,25 @@ public final class CallAudio {
 
     // MARK: - Ag
 
+    /// Onceki kareyi de yolluyor muyuz?
+    ///
+    /// Tek paketlik kayiplar konusmada en cok duyulan seydir ve bir
+    /// sonraki pakete onceki kareyi eklemek onlari GORUNMEZ yapiyor.
+    /// Bedeli bant genisliginin iki katina cikmasi, o yuzden HER ZAMAN
+    /// degil: yalniz gercekten kayip olcunce aciliyor.
+    private var redundant = false
+    private var previousFrame: [UInt8] = []
+
     private func sendFrame(_ samples: [Int16]) {
         guard let key, let r = remote, socket >= 0 else { return }
-        var payload = Data(capacity: samples.count)
-        for s in samples { payload.append(MuLaw.encode(s)) }
+        var current = [UInt8](); current.reserveCapacity(samples.count)
+        for s in samples { current.append(MuLaw.encode(s)) }
+
+        // Bayrak + su anki kare (+ istege bagli onceki kare).
+        var payload = Data([redundant && !previousFrame.isEmpty ? 1 : 0])
+        payload.append(contentsOf: current)
+        if redundant, !previousFrame.isEmpty { payload.append(contentsOf: previousFrame) }
+        previousFrame = current
 
         sendSeq &+= 1
         guard let sealed = MediaCrypto.seal(payload, key: key,
@@ -200,17 +233,84 @@ public final class CallAudio {
                          | UInt32(b[3]) << 8 | UInt32(b[4]))
         let dir: UInt8 = sendDirection == 1 ? 2 : 1
         guard let plain = MediaCrypto.open(Data(b[5...]), key: key,
-                                           direction: dir, seq: seq) else { return }
-        var samples = [Int16](); samples.reserveCapacity(plain.count)
-        for byte in plain { samples.append(MuLaw.decode(byte)) }
+                                           direction: dir, seq: seq),
+              plain.count > 1 else { return }
+
+        let bytes = [UInt8](plain)
+        let hasPrevious = bytes[0] == 1
+        let frameLen = hasPrevious ? (bytes.count - 1) / 2 : bytes.count - 1
+        guard frameLen > 0 else { return }
+
         jitterLock.lock()
-        jitter.append(contentsOf: samples)
-        // Kuyruk siserse gecikme birikiyor: fazlasini AT. Gec kalmis
-        // sesi calmak, atlamaktan daha kotu.
-        if jitter.count > Self.frameSamples * 12 {
-            jitter.removeFirst(jitter.count - Self.frameSamples * 6)
+        store(seq: seq, mulaw: Array(bytes[1..<(1 + frameLen)]))
+        // Onceki kare de geldiyse, kaybolmus olabilecek yeri doldur.
+        if hasPrevious, seq > 1, frames[seq - 1] == nil, seq - 1 >= playhead {
+            store(seq: seq - 1, mulaw: Array(bytes[(1 + frameLen)...]))
         }
+        received += 1
         jitterLock.unlock()
+        updateStats()
+    }
+
+    /// Kilit ALINMIS halde cagrilir.
+    private func store(seq: UInt64, mulaw: [UInt8]) {
+        guard seq >= playhead else { return }          // gecmis kare: at
+        guard frames[seq] == nil else { return }       // zaten var
+        var samples = [Int16](); samples.reserveCapacity(mulaw.count)
+        for byte in mulaw { samples.append(MuLaw.decode(byte)) }
+        frames[seq] = samples
+        if playhead == 0 { playhead = seq }
+        // Kuyruk siserse gecikme birikiyor: ONE atla. Gec kalmis sesi
+        // calmak, atlamaktan kotu.
+        if frames.count > depth + 8, let newest = frames.keys.max() {
+            let target = newest - UInt64(depth)
+            for k in frames.keys where k < target { frames.removeValue(forKey: k) }
+            playhead = target
+        }
+    }
+
+    /// Kayip orani yuksekse redundansi ac, dusunce kapat.
+    private func updateStats() {
+        guard Date().timeIntervalSince(statWindow) > 5 else { return }
+        let total = received + lost
+        let ratio = total > 0 ? Double(lost) / Double(total) : 0
+        if ratio > 0.02, !redundant {
+            redundant = true
+            Log.write(String(format: "görüşme: kayıp %%%.1f — yedekli gönderim açıldı",
+                             ratio * 100))
+        } else if ratio < 0.005, redundant {
+            redundant = false
+            Log.write("görüşme: ağ düzeldi — yedekli gönderim kapandı")
+        }
+        // Derinlik de aga uysun: kotu agda daha cok bekle.
+        depth = ratio > 0.05 ? 6 : (ratio > 0.01 ? 4 : 3)
+        received = 0; lost = 0
+        statWindow = Date()
+    }
+
+    /// Bir sonraki kareyi kuyruga koyar. Kilit ALINMIS halde cagrilir.
+    private func pullNextFrame() {
+        guard frames.count >= depth || frames[playhead] != nil else { return }
+        if let f = frames.removeValue(forKey: playhead) {
+            jitter.append(contentsOf: f)
+            lastFrame = f
+            playhead += 1
+            return
+        }
+        // KARE EKSIK. Yeterince bekledik (kuyrukta ondekiler birikti);
+        // sessizlik yerine son karenin SONEN halini caliyoruz — kesik
+        // kesik duyulmasindansa kisa bir uzatma cok daha az belli
+        // ediyor.
+        guard frames.count >= depth else { return }
+        lost += 1
+        if lastFrame.isEmpty {
+            jitter.append(contentsOf: [Int16](repeating: 0, count: Self.frameSamples))
+        } else {
+            jitter.append(contentsOf: lastFrame.enumerated().map { i, v in
+                Int16(Double(v) * (1 - Double(i) / Double(lastFrame.count)) * 0.7)
+            })
+        }
+        playhead += 1
     }
 }
 
