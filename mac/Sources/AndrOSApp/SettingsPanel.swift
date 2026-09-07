@@ -86,6 +86,19 @@ final class SettingsPanel: NSViewController {
                                  + "emin olursun.",
                                    "This device's name on the network. Comparing it "
                                  + "with the other side proves nobody is in between.")
+        // KIMLIKLE BULUSMA. Numarayla bulmak, telefonun numarasinin
+        // SIM'de yazili olmasina bagli — Turkiye'de operatorlerin cogu
+        // yazmiyor. O zaman iki tarafin birbirini bulmasinin tek yolu
+        // kimligi elden ele vermek; bu iki dugme onun icin.
+        let copyID = NSButton(title: L("Kimliğimi kopyala", "Copy my identity"),
+                              target: self, action: #selector(copyIdentity))
+        copyID.bezelStyle = .rounded
+        copyID.controlSize = .small
+        let dialID = NSButton(title: L("Kimlikle ara…", "Call by identity…"),
+                              target: self, action: #selector(callByIdentity))
+        dialID.bezelStyle = .rounded
+        dialID.controlSize = .small
+
         let serverButton = NSButton(title: L("Sunucu…", "Server…"), target: self,
                                     action: #selector(editSignalServer))
         serverButton.bezelStyle = .rounded
@@ -93,11 +106,15 @@ final class SettingsPanel: NSViewController {
         serverButton.toolTip = L("Kendi sunucunu kullanmak için.",
                                  "To use your own server.")
 
+        let idRow = NSStackView(views: [copyID, dialID])
+        idRow.orientation = .horizontal
+        idRow.spacing = 8
         let signalRow = NSStackView(views: [signalStatus, serverButton])
         signalRow.orientation = .horizontal
         signalRow.spacing = 8
         let signalStack = NSStackView(views: [head(L("ANDROS AĞI", "ANDROS NETWORK")),
-                                              signalToggle, signalRow, signalIdentity])
+                                              signalToggle, signalRow,
+                                              signalIdentity, idRow])
         signalStack.orientation = .vertical
         signalStack.alignment = .leading
         signalStack.spacing = 6
@@ -275,6 +292,44 @@ final class SettingsPanel: NSViewController {
                                          "Cannot reach the server.")
             signalStatus.textColor = .systemOrange
         }
+    }
+
+    @objc private func copyIdentity() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(SignalHub.shared.id, forType: .string)
+        statusLine.stringValue = L("Kimliğin panoya kopyalandı — karşı tarafa ver.",
+                                   "Your identity is on the clipboard — share it.")
+    }
+
+    /// Numara bilinmiyorken arama/mesaj baslatmanin yolu.
+    @objc private func callByIdentity() {
+        let a = NSAlert()
+        a.messageText = L("AndrOS kimliğiyle ara", "Call by AndrOS identity")
+        a.informativeText = L(
+            "Karşı taraftaki cihazın kimliğini yaz. Kimlik, o cihazın "
+          + "Ayarlar › AndrOS Ağı bölümünde yazıyor.\n\nNumarayla bulmak SIM'de "
+          + "kayıtlı numaraya bağlı; operatörlerin çoğu yazmıyor, o zaman bu yol "
+          + "gerekiyor.",
+            "Enter the other device's identity. It is shown in that device's "
+          + "Settings › AndrOS Network.\n\nFinding by phone number depends on the "
+          + "number being stored on the SIM; most carriers do not store it.")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 22))
+        field.placeholderString = "ABCD1234EFGH5678"
+        field.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        a.accessoryView = field
+        a.addButton(withTitle: L("Ara", "Call"))
+        a.addButton(withTitle: L("Görüntülü ara", "Video call"))
+        a.addButton(withTitle: L("Vazgeç", "Cancel"))
+        let choice = a.runModal()
+        guard choice != .alertThirdButtonReturn else { return }
+
+        let id = field.stringValue.trimmingCharacters(in: .whitespaces).uppercased()
+        guard id.count == 16 else {
+            statusLine.stringValue = L("Kimlik 16 karakter olmalı.",
+                                       "An identity is 16 characters.")
+            return
+        }
+        CallEngine.shared.call(peer: id, video: choice == .alertSecondButtonReturn)
     }
 
     /// Kendi sunucusunu kuranlar icin. Ana ekranda DURMUYOR: adres son

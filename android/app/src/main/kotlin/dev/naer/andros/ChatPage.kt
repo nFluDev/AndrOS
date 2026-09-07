@@ -84,6 +84,18 @@ class ChatPage(private val activity: Activity, private val root: View) {
         val peers = hub.store.peers()
             .map { it to (hub.store.messages(it).lastOrNull()?.at ?: 0L) }
             .sortedByDescending { it.second }
+        // KIMLIKLE BULUSMA. Numarayla bulmak, telefonun numarasinin
+        // SIM'de yazili olmasina bagli — Turkiye'de operatorlerin cogu
+        // yazmiyor. O zaman iki tarafin birbirini bulmasinin tek yolu
+        // kimligi elden ele vermek.
+        body.addView(actionRow("Kimliğim: ${hub.id}  ·  kopyala") {
+            val cm = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("AndrOS", hub.id))
+            toast("Kimliğin panoya kopyalandı — karşı tarafa ver.")
+        })
+        body.addView(actionRow("+ Kimlikle sohbet ya da arama") { askIdentity() })
+
         if (peers.isEmpty()) {
             body.addView(hint("Henüz AndrOS mesajı yok.\n\n" +
                 "Karşı tarafta da AndrOS kurulu ve bağlıysa, Mac'teki Mesajlar " +
@@ -167,6 +179,52 @@ class ChatPage(private val activity: Activity, private val root: View) {
         input.setText("")
         showThread(peer)
     }
+
+    private fun actionRow(text: String, onClick: () -> Unit) = TextView(activity).apply {
+        this.text = text
+        textSize = 13f
+        setTextColor(activity.getColor(R.color.accent))
+        setBackgroundResource(R.drawable.ripple_soft)
+        setPadding(24, 26, 24, 26)
+        setOnClickListener { onClick() }
+    }
+
+    /// Numara bilinmiyorken sohbet/arama baslatmanin yolu.
+    private fun askIdentity() {
+        val field = EditText(activity).apply {
+            hint = "ABCD1234EFGH5678"
+            filters = arrayOf(android.text.InputFilter.LengthFilter(16),
+                              android.text.InputFilter.AllCaps())
+        }
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(56, 24, 56, 8)
+            addView(field)
+        }
+        android.app.AlertDialog.Builder(activity)
+            .setTitle("AndrOS kimliği")
+            .setMessage("Karşı taraftaki cihazın kimliğini yaz. Kimlik, o cihazın "
+                      + "Ayarlar › AndrOS Ağı bölümünde yazıyor.")
+            .setView(box)
+            .setPositiveButton("Sohbet") { _, _ ->
+                val id = field.text.toString().trim().uppercase()
+                if (id.length != 16) { toast("Kimlik 16 karakter olmalı."); return@setPositiveButton }
+                open(id)
+            }
+            .setNeutralButton("Ara") { _, _ ->
+                val id = field.text.toString().trim().uppercase()
+                if (id.length != 16) { toast("Kimlik 16 karakter olmalı."); return@setNeutralButton }
+                dev.naer.andros.call.CallEngine.get(activity).call(id, video = false)
+                activity.startActivity(
+                    android.content.Intent(activity, CallActivity::class.java))
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
+    }
+
+    private fun toast(s: String) =
+        android.widget.Toast.makeText(activity, s,
+            android.widget.Toast.LENGTH_SHORT).show()
 
     private fun hint(s: String) = TextView(activity).apply {
         text = s
