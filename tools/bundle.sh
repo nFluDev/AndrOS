@@ -47,7 +47,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleIdentifier</key>        <string>dev.naer.andros</string>
     <key>CFBundleExecutable</key>        <string>AndrOS</string>
     <key>CFBundlePackageType</key>       <string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0-beta.22</string>
+    <key>CFBundleShortVersionString</key><string>0.1.0-beta.23</string>
     <key>CFBundleVersion</key>           <string>1</string>
     <!-- Gorusmede mikrofon: izin metni OLMADAN macOS uygulamayi
          sessizce olduruyor, hata da vermiyor. -->

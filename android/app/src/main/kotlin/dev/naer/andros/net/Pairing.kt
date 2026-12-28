@@ -25,6 +25,21 @@ object Pairing {
 
     private var refresher: java.util.Timer? = null
 
+    /// KABA KUVVET SINIRI. 6 haneli kod sinirsiz denenirse bulunur.
+    ///
+    /// FARKLI yanlis kodlar sayiliyor, istek sayisi degil: QR akisinda Mac
+    /// AYNI kodu telefon onaylayana kadar 2 sn'de bir yolluyor.
+    private const val MAX_WRONG = 5
+    private const val LOCK_BASE_MS = 60_000L
+    private const val LOCK_MAX_MS = 3_600_000L
+    private val wrong = HashSet<String>()
+    private var strikes = 0
+    @Volatile private var lockedUntil = 0L
+
+    fun isLocked(): Boolean = System.currentTimeMillis() < lockedUntil
+
+    private fun resetLimit() { wrong.clear(); strikes = 0; lockedUntil = 0 }
+
     /// Eslestirme ekrani acikken kodu periyodik yeniler.
     private fun scheduleRefresh() {
         refresher?.cancel()
@@ -39,8 +54,10 @@ object Pairing {
         refresher = t
     }
 
-    /** Yeni kod uretir ve dondurur. */
+    /** Yeni kod uretir ve dondurur. Kilitliyken bos doner. */
+    @Synchronized
     fun begin(clientName: String): String {
+        if (isLocked()) return ""
         val rnd = SecureRandom()
         val c = (0 until 6).map { rnd.nextInt(10) }.joinToString("")
         code = c
@@ -61,8 +78,14 @@ object Pairing {
     /// Mac'teki QR'i TELEFONUN KENDI kamera uygulamasiyla okuyor, o da
     /// `andros://pair?c=…` baglantisini aciyor. Boylece uygulamaya
     /// kamera kodu eklemeye gerek kalmiyor.
+    ///
+    /// YALNIZ kullanicinin onayindan sonra cagrilmali: kod disaridan geliyor.
+    @Synchronized
     fun preauthorize(candidate: String, clientName: String) {
         if (candidate.length != 6 || candidate.any { !it.isDigit() }) return
+        // Yenileyici QR kodunu ezmesin.
+        refresher?.cancel(); refresher = null
+        resetLimit()
         code = candidate
         pendingClient = clientName
         expiresAt = System.currentTimeMillis() + TTL_MS
@@ -70,14 +93,26 @@ object Pairing {
     }
 
     /** Kod dogruysa TEK SEFERLIK tuketir. */
+    @Synchronized
     fun consume(candidate: String): Boolean {
+        if (isLocked()) return false
         val c = currentCode() ?: return false
         // Sabit sureli karsilastirma: zamanlama uzerinden kod sizmasin.
         var diff = c.length xor candidate.length
         for (i in c.indices) {
             diff = diff or (c[i].code xor (candidate.getOrNull(i)?.code ?: 0))
         }
-        if (diff != 0) return false
+        if (diff != 0) {
+            if (wrong.add(candidate) && wrong.size >= MAX_WRONG) {
+                lockedUntil = System.currentTimeMillis() +
+                    minOf(LOCK_BASE_MS shl minOf(strikes, 6), LOCK_MAX_MS)
+                strikes++
+                wrong.clear()
+                cancel()
+            }
+            return false
+        }
+        resetLimit()
         code = null
         expiresAt = 0
         refresher?.cancel(); refresher = null
@@ -85,6 +120,7 @@ object Pairing {
         return true
     }
 
+    @Synchronized
     fun cancel() {
         code = null; expiresAt = 0; pendingClient = null
         refresher?.cancel(); refresher = null

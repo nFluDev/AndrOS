@@ -28,8 +28,8 @@ android {
         applicationId = "dev.naer.andros"
         minSdk = 26            // Android 8.0 — kullanicinin telefonu Android 11
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.1.0-beta.22"
+        versionCode = 23
+        versionName = "0.1.0-beta.23"
     }
 
     signingConfigs {
@@ -60,6 +60,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.constraintlayout:constraintlayout:2.2.0")
     // QR tarayici: telefonun kendi kamera uygulamasi QR okumuyor, bu

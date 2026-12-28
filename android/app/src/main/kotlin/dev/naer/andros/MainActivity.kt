@@ -80,7 +80,7 @@ class MainActivity : AppCompatActivity() {
 
     private val scanner = registerForActivityResult(ScanContract()) { result ->
         val text = result.contents ?: return@registerForActivityResult
-        handlePairUri(Uri.parse(text))
+        handlePairUri(Uri.parse(text), fromOwnScanner = true)
     }
 
     /// Kisi karti okuyucusu. Eslestirme okuyucusundan AYRI: ayni
@@ -213,12 +213,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** `andros://pair?c=123456&n=MacAdi` */
-    private fun handlePairUri(uri: Uri?) {
+    ///
+    /// Disaridan gelen baglanti ONAY ISTIYOR: herhangi bir web sayfasi ya
+    /// da uygulama `andros://pair` acip kendi kodunu yetkilendirebilirdi.
+    private fun handlePairUri(uri: Uri?, fromOwnScanner: Boolean = false) {
         if (uri == null || uri.scheme != "andros" || uri.host != "pair") return
         val code = uri.getQueryParameter("c") ?: return
-        val who = uri.getQueryParameter("n") ?: "Mac"
-        Pairing.preauthorize(code, who)
-        Toast.makeText(this, "“$who” ile eşleşiliyor…", Toast.LENGTH_LONG).show()
+        val who = (uri.getQueryParameter("n") ?: "Mac").take(40)
+        // Ayni baglanti ekran yeniden kurulunca bir daha islenmesin.
+        intent?.data = null
+        val accept = {
+            Pairing.preauthorize(code, who)
+            Toast.makeText(this, "“$who” ile eşleşiliyor…", Toast.LENGTH_LONG).show()
+        }
+        if (fromOwnScanner) { accept(); return }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Eşleştirme isteği")
+            .setMessage("“$who” adlı bilgisayar bu telefona tam erişim istiyor "
+                      + "(mesajlar, dosyalar, ekran).\n\nYalnızca QR kodunu kendi "
+                      + "Mac’inden sen okuttuysan onayla.")
+            .setPositiveButton("Eşleş") { _, _ -> accept() }
+            .setNegativeButton("Reddet", null)
+            .show()
     }
 
     // MARK: - Durum

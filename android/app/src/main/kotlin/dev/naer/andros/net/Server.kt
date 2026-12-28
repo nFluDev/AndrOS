@@ -211,8 +211,9 @@ class Server(
                         } else Reply.err(id, "unauthorized", "Belirtec gecersiz")
                     }
                     op == "pair.begin" -> {
-                        Pairing.begin(link.name)
-                        Reply.ok(id, JSONObject().put("shown", true))
+                        if (Pairing.begin(link.name).isEmpty())
+                            Reply.err(id, "locked", "Cok fazla yanlis deneme; biraz sonra tekrar dene")
+                        else Reply.ok(id, JSONObject().put("shown", true))
                     }
                     op == "pair.confirm" -> {
                         if (Pairing.consume(args.optString("code"))) {

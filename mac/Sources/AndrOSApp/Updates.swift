@@ -63,11 +63,12 @@ enum Updates {
             let remote = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
             let notes = j["body"] as? String ?? ""
             let assets = j["assets"] as? [[String: Any]] ?? []
-            // Mac paketi: .dmg ya da .zip
-            let mac = assets.first {
-                let n = ($0["name"] as? String ?? "").lowercased()
-                return n.hasSuffix(".dmg") || n.hasSuffix(".zip")
+            // Mac paketi: bu makinenin mimarisine ait DMG; yoksa zip.
+            func named(_ suffix: String) -> [String: Any]? {
+                assets.first { (($0["name"] as? String) ?? "").hasSuffix(suffix) }
             }
+            let mac = named(isAppleSilicon ? "-macOS_AppleSilicon.dmg" : "-macOS_Intel.dmg")
+                ?? named("-macOS.zip")
             let url = mac?["browser_download_url"] as? String
                 ?? (j["html_url"] as? String ?? "")
             let local = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
@@ -76,6 +77,14 @@ enum Updates {
             finish(newer ? .available(version: remote, url: url, notes: notes)
                          : .upToDate)
         }.resume()
+    }
+
+    /// DONANIM mimarisi: Rosetta altinda calisan Intel paketi de Apple
+    /// Silicon surumune gecsin.
+    private static var isAppleSilicon: Bool {
+        var value: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        return sysctlbyname("hw.optional.arm64", &value, &size, nil, 0) == 0 && value == 1
     }
 
     /// Surum karsilastirmasi.

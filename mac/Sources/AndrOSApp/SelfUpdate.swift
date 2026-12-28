@@ -1,5 +1,6 @@
 import AppKit
 import AndrOSCore
+import Security
 
 /// Gomulu guncelleyici: paketi indirir, acar ve uygulamayi kendisiyle
 /// degistirir.
@@ -30,7 +31,7 @@ enum SelfUpdate {
                 }
                 // Gecici dosya bu blok bitince siliniyor: once tasi.
                 let keep = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("AndrOS-\(version).zip")
+                    .appendingPathComponent("AndrOS-\(version).\(url.pathExtension.lowercased())")
                 try? FileManager.default.removeItem(at: keep)
                 do { try FileManager.default.moveItem(at: tmp, to: keep) }
                 catch { panel.fail(error.localizedDescription); return }
@@ -52,10 +53,7 @@ enum SelfUpdate {
                                                      withIntermediateDirectories: true) }
         catch { DispatchQueue.main.async { panel.fail(error.localizedDescription) }; return }
 
-        // `ditto` kullaniyoruz: `unzip` paket iznini ve sembolik baglari
-        // her zaman dogru tasimiyor, uygulama paketinde ikisi de var.
-        let r = RawProcess.run("/usr/bin/ditto", ["-x", "-k", zip.path, work.path])
-        guard r.code == 0 else {
+        guard extract(zip, into: work) else {
             DispatchQueue.main.async { panel.fail(L("Arşiv açılamadı.", "Could not extract.")) }
             return
         }
@@ -64,6 +62,13 @@ enum SelfUpdate {
                 .first(where: { $0.pathExtension == "app" }) else {
             DispatchQueue.main.async { panel.fail(L("Arşivde uygulama yok.",
                                                     "No app in the archive.")) }
+            return
+        }
+        guard signedLikeUs(app) else {
+            DispatchQueue.main.async {
+                panel.fail(L("İndirilen paketin imzası uyuşmuyor; kurulmadı.",
+                             "The download is not signed by AndrOS; not installed."))
+            }
             return
         }
 
@@ -94,8 +99,11 @@ enum SelfUpdate {
         let script = """
         #!/bin/sh
         while kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do sleep 0.2; done
+        # Once YENISINI yaz: kopyalama yarida kalirsa eskisi dursun.
+        rm -rf "\(target.path).new"
+        /usr/bin/ditto "\(app.path)" "\(target.path).new" || exit 1
         rm -rf "\(target.path)"
-        /usr/bin/ditto "\(app.path)" "\(target.path)"
+        mv "\(target.path).new" "\(target.path)"
         /usr/bin/xattr -dr com.apple.quarantine "\(target.path)" 2>/dev/null
         rm -rf "\(work.path)"
         /usr/bin/open "\(target.path)"
@@ -125,6 +133,48 @@ enum SelfUpdate {
                 NSApp.terminate(nil)
             }
         }
+    }
+
+    /// DMG'yi baglayip uygulamayi kopyalar, zip'i acar.
+    private static func extract(_ file: URL, into work: URL) -> Bool {
+        // `ditto` kullaniyoruz: `unzip` paket iznini ve sembolik baglari
+        // her zaman dogru tasimiyor, uygulama paketinde ikisi de var.
+        guard file.pathExtension == "dmg" else {
+            return RawProcess.run("/usr/bin/ditto", ["-x", "-k", file.path, work.path]).code == 0
+        }
+        let mount = work.appendingPathComponent("mnt")
+        guard RawProcess.run("/usr/bin/hdiutil",
+                             ["attach", "-nobrowse", "-readonly",
+                              "-mountpoint", mount.path, file.path]).code == 0 else { return false }
+        defer { _ = RawProcess.run("/usr/bin/hdiutil", ["detach", mount.path, "-force"]) }
+        return RawProcess.run("/usr/bin/ditto",
+                              [mount.appendingPathComponent("AndrOS.app").path,
+                               work.appendingPathComponent("AndrOS.app").path]).code == 0
+    }
+
+    /// Yeni paket CALISAN uygulamanin imza kosulunu sagliyor mu?
+    ///
+    /// Sabit sertifikayla imzali surumde kosul "ayni sertifika" demek;
+    /// baskasinin urettigi paket kurulmuyor. Ad-hoc imzali gelistirme
+    /// derlemesinde karsilastiracak sertifika yok, denetim atlaniyor.
+    private static func signedLikeUs(_ app: URL) -> Bool {
+        var me: SecCode?
+        var mine: SecStaticCode?
+        var requirement: SecRequirement?
+        var text: CFString?
+        guard SecCodeCopySelf([], &me) == errSecSuccess, let me,
+              SecCodeCopyStaticCode(me, [], &mine) == errSecSuccess, let mine,
+              SecCodeCopyDesignatedRequirement(mine, [], &requirement) == errSecSuccess,
+              let requirement,
+              SecRequirementCopyString(requirement, [], &text) == errSecSuccess,
+              let text else { return false }
+        guard (text as String).contains("certificate") else { return true }
+        var new: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(app as CFURL, [], &new) == errSecSuccess,
+              let new else { return false }
+        let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures
+                                         | kSecCSStrictValidate | kSecCSCheckNestedCode)
+        return SecStaticCodeCheckValidity(new, flags, requirement) == errSecSuccess
     }
 }
 

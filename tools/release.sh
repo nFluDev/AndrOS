@@ -29,4 +29,22 @@ for ARCH in arm64 x86_64; do
   hdiutil verify "$OUT" >/dev/null 2>&1
   echo "Hazir: $OUT"
 done
-( cd "$DIST" && shasum -a 256 *.dmg | tee SHA256SUMS )
+# GECIS ZIP'I: beta.22 ve oncesi yalniz zip acabiliyor. Iki mimariyi
+# birlestirip yeniden imzaliyoruz.
+UNI="$ROOT/build/universal/AndrOS.app"
+rm -rf "$ROOT/build/universal" && mkdir -p "$ROOT/build/universal"
+cp -R "$ROOT/build/dmg-arm64/AndrOS.app" "$UNI"
+EXT=Contents/Library/SystemExtensions/dev.naer.andros.camera.systemextension
+DRV=Contents/Resources/AndrOSAudio.driver
+for bin in Contents/MacOS/AndrOS $DRV/Contents/MacOS/AndrOSAudio $EXT/Contents/MacOS/AndrOSCamera; do
+  lipo -create "$ROOT/build/dmg-arm64/AndrOS.app/$bin" "$ROOT/build/dmg-x86_64/AndrOS.app/$bin" -output "$UNI/$bin"
+done
+source "$ROOT/tools/signing.sh"
+SIGN=(--force --sign "$ANDROS_SIGN_IDENTITY" --keychain "$ANDROS_SIGN_KEYCHAIN")
+codesign "${SIGN[@]}" --entitlements "$ROOT/mac/CameraExtension/Extension.entitlements" "$UNI/$EXT"
+codesign "${SIGN[@]}" "$UNI/$DRV"
+codesign "${SIGN[@]}" --entitlements "$ROOT/mac/CameraExtension/App.entitlements" "$UNI"
+codesign --verify --deep --strict "$UNI"
+rm -f "$DIST/AndrOS-${VERSION}-macOS.zip"
+ditto -c -k --keepParent "$UNI" "$DIST/AndrOS-${VERSION}-macOS.zip"
+( cd "$DIST" && shasum -a 256 AndrOS-${VERSION}-* | tee SHA256SUMS )

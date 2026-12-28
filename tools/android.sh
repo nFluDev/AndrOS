@@ -12,6 +12,11 @@ SDK="$SUPPORT/android-sdk"
 [ -x "$GRADLE" ] || { echo "Gradle yok: $GRADLE"; exit 1; }
 [ -d "$SDK" ]    || { echo "Android SDK yok: $SDK"; exit 1; }
 
+export ANDROID_HOME="$SDK"
+# Gradle 8.11 en fazla JDK 23 ile calisiyor.
+J="$(ls -d "$HOME"/.gradle/jdks/*-21-*/*/Contents/Home 2>/dev/null | head -1)"
+if [ -n "$J" ]; then export JAVA_HOME="$J"; fi
+
 cd "$ROOT/android"
 "$GRADLE" --no-daemon "${1:-assembleDebug}"
 
