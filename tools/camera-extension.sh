@@ -14,13 +14,9 @@ rm -rf "$OUT"
 mkdir -p "$OUT/Contents/MacOS"
 cp "$SRC/Info.plist" "$OUT/Contents/Info.plist"
 
-swiftc -O -parse-as-library \
-    -target arm64-apple-macos13.0 -target x86_64-apple-macos13.0 2>/dev/null || true
-
-# Tek mimari: bu makinenin mimarisi. Cok mimarili paket icin ayri ayri
-# derleyip `lipo` ile birlestirmek gerekiyor (README).
-ARCH="$(uname -m)"
-clang -c "$SRC/CameraShim.c" -I "$SRC/include" -O2 -o "$ROOT/build/camshim.o"
+# Tek mimari: ARCH (varsayilan: bu makine).
+ARCH="${ARCH:-$(uname -m)}"
+clang -arch "$ARCH" -mmacosx-version-min=13.0 -c "$SRC/CameraShim.c" -I "$SRC/include" -O2 -o "$ROOT/build/camshim.o"
 swiftc -O \
     -target "${ARCH}-apple-macos13.0" \
     -import-objc-header "$SRC/include/AndrOSCameraShim.h" \

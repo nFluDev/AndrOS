@@ -3,16 +3,24 @@
 # yalniz menu cubugunda tek simge birakir.
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APP="$ROOT/build/AndrOS.app"
+# Hedef mimari: ARCH=arm64 | x86_64 (varsayilan: bu makine). Surucu ve
+# kamera uzantisi betikleri de ayni degiskeni okuyor.
+export ARCH="${ARCH:-$(uname -m)}"
+APP="${APP:-$ROOT/build/AndrOS.app}"
 
-swift build -c release --package-path "$ROOT/mac"
+SWIFT=(swift build -c release --package-path "$ROOT/mac" --triple "${ARCH}-apple-macosx14.0"
+       --scratch-path "$ROOT/mac/.build/$ARCH")
+"${SWIFT[@]}"
+BIN="$("${SWIFT[@]}" --show-bin-path)"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$ROOT/mac/.build/release/AndrOSApp" "$APP/Contents/MacOS/AndrOS"
+cp "$BIN/AndrOSApp" "$APP/Contents/MacOS/AndrOS"
 # Sunucu jar'ini paketin icine goem: sistemdeki scrcpy kurulumuna bagimli kalma.
 cp "$ROOT/vendor/scrcpy-server" "$APP/Contents/Resources/scrcpy-server"
 cp "$ROOT/vendor/VERSION"       "$APP/Contents/Resources/VERSION"
+# Temiz klonda .icns yok (build/ git disinda); iconset'ten uret.
+[ -f "$ROOT/build/AndrOS.icns" ] || iconutil -c icns "$ROOT/build/AndrOS.iconset" -o "$ROOT/build/AndrOS.icns"
 cp "$ROOT/build/AndrOS.icns"    "$APP/Contents/Resources/AndrOS.icns"
 
 # Ses surucusu PAKETIN ICINDE geliyor: uygulamayi indiren herkes
@@ -47,7 +55,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <string>AndrOS görüşmelerinde konuşabilmen için mikrofonu kullanır.</string>
     <key>NSCameraUsageDescription</key>
     <string>AndrOS görüntülü görüşmelerde kamerayı kullanır.</string>
-    <key>LSMinimumSystemVersion</key>    <string>13.0</string>
+    <key>LSMinimumSystemVersion</key>    <string>14.0</string>
     <key>NSHighResolutionCapable</key>   <true/>
     <key>CFBundleIconFile</key>          <string>AndrOS</string>
 </dict>

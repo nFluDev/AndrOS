@@ -14,7 +14,7 @@ rm -rf "$BUILD"
 mkdir -p "$BUILD/Contents/MacOS"
 cp "$SRC/Info.plist" "$BUILD/Contents/Info.plist"
 
-clang -bundle -O2 -fmodules \
+clang -arch "${ARCH:-$(uname -m)}" -bundle -O2 -fmodules \
       -mmacosx-version-min=13.0 \
       -framework CoreFoundation -framework CoreAudio \
       -I "$SRC" \
