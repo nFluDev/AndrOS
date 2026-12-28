@@ -5,6 +5,17 @@ kamera ve ses. Kablo şart değil, geliştirici seçenekleri gerekmiyor.
 
 > Türkçe ve İngilizce arayüz; dil işletim sisteminden seçiliyor.
 
+## ⚠️ İmza anahtarları yenilendi (28 Aralık 2026)
+
+`v0.1.0-beta.22`'den **sonraki** sürümler yeni anahtarlarla imzalanacak.
+
+- **Android:** yeni APK eskisinin üstüne kurulmaz. Eski uygulamayı kaldırıp yenisini
+  kurman gerekir. Kaldırınca uygulama verisi (AndrOS mesaj geçmişi, AndrOS kimliği,
+  eşleşmeler) silinir.
+- **macOS:** Erişilebilirlik gibi izinler yeniden istenir.
+- Yeni APK sertifikasının SHA-256 parmak izi:
+  `1B:F4:A2:5F:9F:07:55:C6:77:47:86:F0:52:4B:5D:02:57:AA:B1:8C:C7:55:15:8B:62:4F:48:1B:03:BD:82:27`
+
 ## Ne yapıyor
 
 | | |
